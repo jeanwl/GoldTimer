@@ -5,6 +5,12 @@ Addon.Stopwatch = Stopwatch
 
 local GOLD_COIN = "|TInterface\\MoneyFrame\\UI-GoldIcon:12:12|t"
 local DAY = 24 * 60 * 60
+local scanFailureText = {
+    closed = "The Auction House closed before the scan finished.",
+    missingListings = "Some auction listings did not load before the scan timed out.",
+    timeout = "The Auction House scan timed out.",
+    noBuyouts = "The scan found no listings with buyout prices.",
+}
 local panel, rateText, totalText, scanButton
 local isTrackingEnabled = false
 local displayTicker
@@ -85,7 +91,8 @@ local function showScanTooltip(button)
     if status == "cooldown" then
         local lastRequest = pricing:GetLastScanRequest()
         if lastRequest and lastRequest > (pricing:GetLastScan() or 0) then
-            GameTooltip:AddLine("The recent scan attempt did not update prices.", WHITE_FONT_COLOR:GetRGB())
+            local reason = scanFailureText[pricing:GetLastScanFailure()]
+            GameTooltip:AddLine(reason or "The recent scan attempt did not update prices.", WHITE_FONT_COLOR:GetRGB())
         end
         GameTooltip:AddLine("AH can only be scanned every 15 minutes.", RED_FONT_COLOR:GetRGB())
     elseif status == "busy" then
