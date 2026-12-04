@@ -1,0 +1,147 @@
+local _, Addon = ...
+
+local Loot = {}
+Addon.Loot = Loot
+local events
+
+-- Translate Blizzard format strings into patterns, including reordered arguments.
+local function compileFormat(formatString)
+    if not formatString then return end
+    local parts, arguments = {}, {}
+    local offset = 1
+    while true do
+        local first, last, position, kind = formatString:find("%%(%d*%$?)([sd])", offset)
+        parts[#parts + 1] = formatString:sub(offset, first and first - 1 or nil):gsub("%p", "%%%0")
+        if not first then break end
+        parts[#parts + 1] = kind == "d" and "(%d+)" or "(.-)"
+        arguments[#arguments + 1] = tonumber(position:match("%d+")) or #arguments + 1
+        offset = last + 1
+    end
+    return { pattern = table.concat(parts), arguments = arguments }
+end
+
+local function matchMessage(message, formats)
+    for _, formatInfo in ipairs(formats) do
+        local captures = { message:match("^" .. formatInfo.pattern .. "$") }
+        if captures[1] then
+            local values = {}
+            for index, argument in ipairs(formatInfo.arguments) do
+                values[argument] = captures[index]
+            end
+            return unpack(values, 1, #formatInfo.arguments)
+        end
+    end
+end
+
+local function compileFormats(...)
+    local formats = {}
+    for index = 1, select("#", ...) do
+        local formatInfo = compileFormat(select(index, ...))
+        if formatInfo then formats[#formats + 1] = formatInfo end
+    end
+    return formats
+end
+
+local function trackItem(message, itemFormats)
+    local link, count = matchMessage(message, itemFormats)
+    if not link then return end
+    local itemID = tonumber(link:match("|Hitem:(%d+)"))
+    local quantity = tonumber(count) or 1
+    if not itemID or quantity <= 0 then return end
+
+    local session, pricing = Addon.Session, Addon.Pricing
+    local valueCopper = pricing:GetLootValue(itemID, link, quantity)
+    local entry = session:AddLoot(itemID, link, quantity, valueCopper or 0)
+    if entry and not valueCopper then
+        Item:CreateFromItemLink(link):ContinueOnItemLoad(function()
+            session:ResolveLootValue(entry, pricing:GetLootValue(itemID, link, quantity) or 0)
+        end)
+    end
+end
+
+local coinValues = { gold = 10000, silver = 100, copper = 1 }
+
+local function readMoney(amount, coinFormats)
+    local separator = LARGE_NUMBER_SEPERATOR
+    if separator and separator ~= "" then
+        local grouping = "(%d)" .. separator:gsub("%p", "%%%0") .. "(%d%d%d)"
+        local groups
+        repeat
+            amount, groups = amount:gsub(grouping, "%1%2")
+        until groups == 0
+    end
+    amount = amount:gsub("|[TA]([^|]+)|[ta]", function(texture)
+        local name = texture:lower()
+        local coin = name:match("ui%-(%a+)icon") or name:match("coin%-(%a+)")
+        return coinValues[coin] and "\001" .. coin .. "\002" or ""
+    end)
+
+    local copper = 0
+    for quantity, coin in amount:gmatch("(%d+)%s*\001(%a+)\002") do
+        copper = copper + tonumber(quantity) * coinValues[coin]
+    end
+    if copper > 0 then return copper end
+
+    for _, coin in ipairs(coinFormats) do
+        local quantity = tonumber(amount:match(coin.format.pattern))
+        copper = copper + (quantity or 0) * coin.value
+    end
+    return copper
+end
+
+function Loot:Init()
+    -- The loot-slot events don't identify the recipient and can miss awards
+    -- delivered outside the loot window. Use confirmed self-loot messages once.
+    local itemFormats = compileFormats(LOOT_ITEM_SELF_MULTIPLE, LOOT_ITEM_SELF)
+    local moneyFormats = compileFormats(YOU_LOOT_MONEY_GUILD, LOOT_MONEY_SPLIT_GUILD,
+        YOU_LOOT_MONEY, LOOT_MONEY_SPLIT)
+    local coinFormats = {
+        { value = 10000, format = compileFormat(GOLD_AMOUNT) },
+        { value = 100, format = compileFormat(SILVER_AMOUNT) },
+        { value = 1, format = compileFormat(COPPER_AMOUNT) },
+    }
+
+    events = CreateFrame("Frame")
+    events:RegisterEvent("CHAT_MSG_LOOT")
+    events:RegisterEvent("CHAT_MSG_MONEY")
+    events:SetScript("OnEvent", function(_, event, message)
+        if not Addon.Session:IsRunning() or issecretvalue(message) then return end
+        if event == "CHAT_MSG_LOOT" then
+            trackItem(message, itemFormats)
+        else
+            local amount = matchMessage(message, moneyFormats)
+            if amount then Addon.Session:AddMoney(readMoney(amount, coinFormats)) end
+        end
+    end)
+end
+
+function Loot:Simulate()
+    local session = Addon.Session
+    if not session:IsRunning() then
+        print("Gold Timer: Open /gt and start the stopwatch before running /gttest.")
+        return
+    end
+
+    local history = session:GetLootHistory()
+    local onEvent = events:GetScript("OnEvent")
+    onEvent(events, "CHAT_MSG_MONEY", format(YOU_LOOT_MONEY, C_CurrencyInfo.GetCoinText(12500)))
+
+    local samples = {
+        { itemID = 7073, quantity = 3 }, -- Broken Fang (Poor)
+        { itemID = 8838, quantity = 5 }, -- Sungrass (Common)
+        { itemID = 11287, quantity = 1 }, -- Lesser Magic Wand (Uncommon)
+        { itemID = 9492, quantity = 1 }, -- Electromagnetic Gigaflux Reactivator (Rare)
+    }
+    for _, sample in ipairs(samples) do
+        local item = Item:CreateFromItemID(sample.itemID)
+        local quantity = sample.quantity
+        item:ContinueOnItemLoad(function()
+            if not session:IsRunning() or session:GetLootHistory() ~= history then return end
+
+            local link = item:GetItemLink()
+            local message = quantity > 1 and format(LOOT_ITEM_SELF_MULTIPLE, link, quantity)
+                or format(LOOT_ITEM_SELF, link)
+            onEvent(events, "CHAT_MSG_LOOT", message)
+        end)
+    end
+end

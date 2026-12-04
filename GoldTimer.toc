@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: Gold Timer
+## Dependencies: Blizzard_TimeManager, Blizzard_UIPanels_Game
+## SavedVariablesPerCharacter: GoldTimerDB
+
+Session.lua
+Pricing.lua
+Loot.lua
+UI\Stopwatch.lua
+UI\LootWindow.lua
+Core.lua
