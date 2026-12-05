@@ -101,7 +101,7 @@ local function initRow(row, entry)
     row.value:ClearAllPoints()
     if isItem then
         local name, _, itemQuality = C_Item.GetItemInfo(entry.link)
-        quality = itemQuality or quality
+        quality = entry.quality or itemQuality or quality
         iconTexture = C_Item.GetItemIconByID(entry.itemID) or "Interface\\Icons\\INV_Misc_QuestionMark"
         name = name or entry.link:match("|h%[(.-)%]|h") or entry.link
         local nameOffset = hasValue and ITEM_LINE_OFFSET or 0

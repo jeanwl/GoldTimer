@@ -55,9 +55,9 @@ function Pricing:GetLootValue(itemID, itemLink, quantity)
 
     if quality ~= Enum.ItemQuality.Poor and marketCopper and (bindType == Enum.ItemBind.None
         or bindType == Enum.ItemBind.OnEquip or bindType == Enum.ItemBind.OnUse) then
-        return math.floor(marketCopper * quantity * AUCTION_PAYOUT_PERCENT / 100 + 0.5)
+        return math.floor(marketCopper * quantity * AUCTION_PAYOUT_PERCENT / 100 + 0.5), quality
     end
-    return (vendorCopper or 0) * quantity
+    return (vendorCopper or 0) * quantity, quality
 end
 
 function Pricing:GetLastScan()

@@ -50,11 +50,12 @@ local function trackItem(message, itemFormats)
     if not itemID or quantity <= 0 then return end
 
     local session, pricing = Addon.Session, Addon.Pricing
-    local valueCopper = pricing:GetLootValue(itemID, link, quantity)
-    local entry = session:AddLoot(itemID, link, quantity, valueCopper or 0)
+    local valueCopper, quality = pricing:GetLootValue(itemID, link, quantity)
+    local entry = session:AddLoot(itemID, link, quantity, valueCopper or 0, quality)
     if entry and not valueCopper then
         Item:CreateFromItemLink(link):ContinueOnItemLoad(function()
-            session:ResolveLootValue(entry, pricing:GetLootValue(itemID, link, quantity) or 0)
+            local loadedValue, loadedQuality = pricing:GetLootValue(itemID, link, quantity)
+            session:ResolveLootValue(entry, loadedValue or 0, loadedQuality)
         end)
     end
 end

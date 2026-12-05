@@ -60,7 +60,7 @@ local function getScanAge()
 end
 
 local function formatScanAge(age)
-    if age < 60 then return "AH scanned a few seconds ago" end
+    if age < 60 then return "AH scanned a few seconds ago." end
 
     local duration, unit = 60, "minute"
     if age >= DAY then
@@ -69,7 +69,7 @@ local function formatScanAge(age)
         duration, unit = 60 * 60, "hour"
     end
     local count = math.floor(age / duration)
-    return format("AH scanned %d %s ago", count, count == 1 and unit or unit .. "s")
+    return format("AH scanned %d %s ago.", count, count == 1 and unit or unit .. "s")
 end
 
 local function showTooltipBelow(anchor)
@@ -249,11 +249,14 @@ function Stopwatch:Init()
 
     scanButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     scanButton:SetHeight(22)
-    scanButton:SetPoint("TOPLEFT", panel, "BOTTOMLEFT")
-    scanButton:SetPoint("TOPRIGHT", panel, "BOTTOMRIGHT")
+    scanButton:SetPoint("TOPLEFT", panel, "BOTTOMLEFT", 0, 1)
+    scanButton:SetPoint("TOPRIGHT", panel, "BOTTOMRIGHT", 0, 1)
     scanButton:SetText("Scan AH")
     scanButton:SetMotionScriptsWhileDisabled(true)
-    scanButton:SetScript("OnClick", function() Addon.Pricing:Scan() end)
+    scanButton:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        Addon.Pricing:Scan()
+    end)
     scanButton:SetScript("OnEnter", showScanTooltip)
     scanButton:SetScript("OnLeave", hideOwnedTooltip)
     scanButton:HookScript("OnHide", hideOwnedTooltip)

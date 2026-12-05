@@ -58,11 +58,12 @@ local function addEntry(entry)
     return entry
 end
 
-function Session:AddLoot(itemID, link, quantity, valueCopper)
+function Session:AddLoot(itemID, link, quantity, valueCopper, quality)
     if not self:IsRunning() then return end
     return addEntry({
         itemID = itemID,
         link = link,
+        quality = quality,
         quantity = quantity,
         valueCopper = valueCopper,
     })
@@ -74,11 +75,12 @@ function Session:AddMoney(copper)
     end
 end
 
-function Session:ResolveLootValue(entry, valueCopper)
+function Session:ResolveLootValue(entry, valueCopper, quality)
     -- Item data can arrive after a pause or after the session was cleared.
     if history[entry.index] ~= entry then return end
     totalCopper = totalCopper + valueCopper - entry.valueCopper
     entry.valueCopper = valueCopper
+    entry.quality = entry.quality or quality
     Addon:OnSessionChanged()
 end
 
@@ -87,7 +89,11 @@ function Session:RepriceLoot()
     local changed = false
     for _, entry in ipairs(history) do
         if entry.link then
-            local valueCopper = pricing:GetLootValue(entry.itemID, entry.link, entry.quantity)
+            local valueCopper, quality = pricing:GetLootValue(entry.itemID, entry.link, entry.quantity)
+            if not entry.quality and quality then
+                entry.quality = quality
+                changed = true
+            end
             if valueCopper and valueCopper ~= entry.valueCopper then
                 totalCopper = totalCopper + valueCopper - entry.valueCopper
                 entry.valueCopper = valueCopper
@@ -151,6 +157,7 @@ function Session:GetCombinedLoot()
             combined[#combined + 1] = row
             byVariant[key] = row
         end
+        row.quality = row.quality or entry.quality
         row.quantity = row.quantity + (entry.quantity or 0)
         row.valueCopper = row.valueCopper + entry.valueCopper
     end
