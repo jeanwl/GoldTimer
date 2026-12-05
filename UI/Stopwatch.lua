@@ -3,7 +3,7 @@ local _, Addon = ...
 local Stopwatch = {}
 Addon.Stopwatch = Stopwatch
 
-local GOLD_COIN = "|TInterface\\MoneyFrame\\UI-GoldIcon:12:12|t"
+local MONEY_ROW_HEIGHT = 17
 local DAY = 24 * 60 * 60
 local scanFailureText = {
     closed = "The Auction House closed before the scan finished.",
@@ -11,7 +11,7 @@ local scanFailureText = {
     timeout = "The Auction House scan timed out.",
     noBuyouts = "The scan found no listings with buyout prices.",
 }
-local panel, rateText, totalText, scanButton
+local panel, rateMoney, totalMoney, totalRow, scanButton
 local isTrackingEnabled = false
 local displayTicker
 
@@ -36,14 +36,15 @@ local function updateGold()
     elseif goldPerHour >= 1000 then
         rate = format("%.1f", goldPerHour / 1000):gsub("%.0$", "") .. "k"
     end
-    rateText:SetText(rate .. GOLD_COIN .. GRAY_FONT_COLOR_CODE .. "/h|r")
+    MoneyFrame_Update(rateMoney, math.max(1, goldPerHour) * 10000)
+    rateMoney.GoldButton:SetText(rate .. (rateMoney.colorblind and GOLD_AMOUNT_SYMBOL or ""))
     local total = session:GetTotalValue()
     if total >= 100000 then
         total = total - total % 10000
-    elseif total >= 1000 and total < 10000 then
+    elseif total >= 1000 then
         total = total - total % 100
     end
-    totalText:SetText(Addon:FormatCompactMoney(total))
+    MoneyFrame_Update(totalMoney, total, total == 0)
 end
 
 local function stopUpdates()
@@ -72,8 +73,14 @@ local function formatScanAge(age)
 end
 
 local function showTooltipBelow(anchor)
+    local stopwatchX = StopwatchFrame:GetCenter()
+    local screenX = UIParent:GetCenter()
     GameTooltip:ClearAllPoints()
-    GameTooltip:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -3)
+    if stopwatchX < screenX then
+        GameTooltip:SetPoint("TOPLEFT", anchor, "BOTTOMRIGHT", 0, -3)
+    else
+        GameTooltip:SetPoint("TOPRIGHT", anchor, "BOTTOMLEFT", 0, -3)
+    end
     GameTooltip:Show()
 end
 
@@ -105,18 +112,19 @@ local function hideOwnedTooltip(owner)
     if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
 end
 
-local function showLootHint()
-    GameTooltip:SetOwner(panel, "ANCHOR_NONE")
+local function showLootHint(owner)
+    GameTooltip:SetOwner(owner, "ANCHOR_NONE")
     GameTooltip:SetText("<Click for Session Loot>", GREEN_FONT_COLOR:GetRGB())
     if not Addon.Pricing:HasExternalPrices() then
         local age = getScanAge()
         if not Addon.Pricing:HasPrices() or not age then
-            GameTooltip:AddLine("No AH prices found. Visit AH to scan prices.", RED_FONT_COLOR:GetRGB())
+            GameTooltip:AddLine("No AH prices found.", RED_FONT_COLOR:GetRGB())
+            GameTooltip:AddLine("Visit AH to scan prices.", RED_FONT_COLOR:GetRGB())
         elseif age > DAY then
             GameTooltip:AddLine(formatScanAge(age), WHITE_FONT_COLOR:GetRGB())
         end
     end
-    showTooltipBelow(scanButton:IsShown() and scanButton or panel)
+    showTooltipBelow(owner)
 end
 
 function Stopwatch:RefreshPricing()
@@ -128,8 +136,8 @@ function Stopwatch:RefreshPricing()
 
     if scanButton:IsVisible() and GameTooltip:IsOwned(scanButton) then
         showScanTooltip(scanButton)
-    elseif GameTooltip:IsOwned(panel) then
-        showLootHint()
+    elseif GameTooltip:IsOwned(totalRow) then
+        showLootHint(totalRow)
     end
 end
 
@@ -143,15 +151,79 @@ function Stopwatch:Refresh()
     end
 end
 
-local function setGoldBorder(button, brightness)
-    button:SetBackdropBorderColor(0.76 * brightness, 0.60 * brightness, 0.32 * brightness, 1)
+local function addMoneyRowArt(row, sublevel, highlight)
+    local left = row:CreateTexture(nil, "BACKGROUND", nil, sublevel)
+    left:SetTexelSnappingBias(0)
+    left:SetAtlas("common-coinbox-left")
+    left:SetSize(8, MONEY_ROW_HEIGHT)
+    left:SetPoint("LEFT")
+
+    local right = row:CreateTexture(nil, "BACKGROUND", nil, sublevel)
+    right:SetTexelSnappingBias(0)
+    right:SetAtlas("common-coinbox-right")
+    right:SetSize(8, MONEY_ROW_HEIGHT)
+    right:SetPoint("RIGHT")
+
+    local middle = row:CreateTexture(nil, "BACKGROUND", nil, sublevel)
+    middle:SetTexelSnappingBias(0)
+    middle:SetAtlas("_common-coinbox-center")
+    middle:SetBlendMode(highlight and "ADD" or "ALPHAKEY")
+    middle:SetPoint("TOPLEFT", left, "TOPRIGHT")
+    middle:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT")
+    if highlight then
+        left:SetBlendMode("ADD")
+        right:SetBlendMode("ADD")
+    end
+    return left, middle, right
 end
 
-local function addGoldText(side, inset)
-    local text = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    text:SetPoint(side, panel, inset, 0)
-    text:SetTextColor(1, 1, 1)
-    return text
+local function addMoneyRow(labelText, y, frameType)
+    local row = CreateFrame(frameType, nil, panel)
+    row:SetHeight(MONEY_ROW_HEIGHT)
+    row:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, y)
+    row:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, y)
+    addMoneyRowArt(row, 0)
+
+    local label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    label:SetPoint("LEFT", row, "LEFT", 7, 0)
+    label:SetText(labelText)
+    label:SetTextColor(GRAY_FONT_COLOR:GetRGB())
+
+    local money = CreateFrame("Frame", nil, row, "SmallMoneyFrameTemplate")
+    MoneyFrame_SetType(money, "STATIC")
+    money:UnregisterAllEvents()
+    money:SetScript("OnShow", nil)
+    -- The template places the rightmost coin 13 pixels inside its own right edge.
+    money:SetPoint("RIGHT", row, "RIGHT", 6, 0)
+    return money, row
+end
+
+local function enableLootButton(button)
+    local highlight = { addMoneyRowArt(button, 1, true) }
+    local function setHighlight(alpha)
+        for _, texture in ipairs(highlight) do texture:SetAlpha(alpha) end
+    end
+    local function clearHighlight(owner)
+        setHighlight(0)
+        hideOwnedTooltip(owner)
+    end
+
+    setHighlight(0)
+    button:SetScript("OnEnter", function(owner)
+        setHighlight(0.1)
+        showLootHint(owner)
+    end)
+    button:SetScript("OnLeave", clearHighlight)
+    button:SetScript("OnHide", clearHighlight)
+    button:SetScript("OnMouseDown", function(_, mouseButton)
+        if mouseButton == "LeftButton" then setHighlight(0.2) end
+    end)
+    button:SetScript("OnMouseUp", function(owner, mouseButton)
+        if mouseButton == "LeftButton" then
+            setHighlight(owner:IsMouseOver() and 0.1 or 0)
+        end
+    end)
+    button:SetScript("OnClick", function() Addon.LootWindow:Toggle() end)
 end
 
 function Stopwatch:UpdateStrata()
@@ -162,38 +234,15 @@ end
 
 function Stopwatch:Init()
     local watch = StopwatchFrame
-    panel = CreateFrame("Button", nil, watch, "BackdropTemplate")
+    panel = CreateFrame("Frame", nil, watch)
     panel:Hide()
-    panel:SetSize(132, 22)
-    panel:SetPoint("TOP", watch, "BOTTOM", 0, 2)
-    panel:SetBackdrop({
-        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        edgeSize = 10,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    panel:SetBackdropColor(0.23, 0.20, 0.15, 0.85)
-    setGoldBorder(panel, 1)
-    panel:SetScript("OnClick", function() Addon.LootWindow:Toggle() end)
-    panel:SetScript("OnEnter", function(button)
-        setGoldBorder(button, 1.1)
-        showLootHint()
-    end)
-    panel:SetScript("OnLeave", function(button)
-        setGoldBorder(button, 1)
-        hideOwnedTooltip(button)
-    end)
-    panel:SetScript("OnMouseDown", function(button, mouseButton)
-        if mouseButton == "LeftButton" then setGoldBorder(button, 1.2) end
-    end)
-    panel:SetScript("OnMouseUp", function(button, mouseButton)
-        if mouseButton == "LeftButton" then
-            setGoldBorder(button, button:IsMouseOver() and 1.1 or 1)
-        end
-    end)
+    panel:SetHeight(2 * MONEY_ROW_HEIGHT)
+    panel:SetPoint("TOPLEFT", watch, "BOTTOMLEFT", -0.5, 1)
+    panel:SetPoint("TOPRIGHT", watch, "BOTTOMRIGHT", 0.5, 1)
 
-    rateText = addGoldText("LEFT", 8)
-    totalText = addGoldText("RIGHT", -8)
+    rateMoney = addMoneyRow("Per hour:", 0, "Frame")
+    totalMoney, totalRow = addMoneyRow("Total:", -MONEY_ROW_HEIGHT, "Button")
+    enableLootButton(totalRow)
 
     scanButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     scanButton:SetHeight(22)
@@ -215,9 +264,7 @@ function Stopwatch:Init()
     end)
     panel:SetScript("OnHide", function()
         watch:SetFrameStrata(previousWatchStrata)
-        setGoldBorder(panel, 1)
         stopUpdates()
-        hideOwnedTooltip(panel)
     end)
     watch:HookScript("OnHide", function(self)
         if not self:IsShown() then panel:Hide() end
