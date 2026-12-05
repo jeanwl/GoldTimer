@@ -143,18 +143,13 @@ function Stopwatch:Refresh()
     end
 end
 
-local function addGradient(alphaBottom, alphaTop)
-    local texture = panel:CreateTexture(nil, "ARTWORK")
-    texture:SetPoint("TOPLEFT", panel, 3, -3)
-    texture:SetPoint("BOTTOMRIGHT", panel, -3, 3)
-    texture:SetColorTexture(1, 1, 1, 1)
-    texture:SetGradient("VERTICAL", CreateColor(1, 1, 1, alphaBottom), CreateColor(1, 1, 1, alphaTop))
-    return texture
+local function setGoldBorder(button, brightness)
+    button:SetBackdropBorderColor(0.76 * brightness, 0.60 * brightness, 0.32 * brightness, 1)
 end
 
 local function addGoldText(side, inset)
     local text = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    text:SetPoint(side, panel, inset, 1)
+    text:SetPoint(side, panel, inset, 0)
     text:SetTextColor(1, 1, 1)
     return text
 end
@@ -169,21 +164,33 @@ function Stopwatch:Init()
     local watch = StopwatchFrame
     panel = CreateFrame("Button", nil, watch, "BackdropTemplate")
     panel:Hide()
-    panel:SetSize(132, 27)
-    panel:SetPoint("TOP", watch, "BOTTOM")
+    panel:SetSize(132, 22)
+    panel:SetPoint("TOP", watch, "BOTTOM", 0, 2)
     panel:SetBackdrop({
         bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
         edgeSize = 10,
         insets = { left = 3, right = 3, top = 3, bottom = 3 },
     })
-    panel:SetBackdropColor(0, 0, 0, 0.7)
-    panel:SetBackdropBorderColor(0.6, 0.5, 0.3)
-    panel:SetHighlightTexture(addGradient(0.02, 0.14))
-    panel:SetPushedTexture(addGradient(0.06, 0.28))
+    panel:SetBackdropColor(0.23, 0.20, 0.15, 0.85)
+    setGoldBorder(panel, 1)
     panel:SetScript("OnClick", function() Addon.LootWindow:Toggle() end)
-    panel:SetScript("OnEnter", showLootHint)
-    panel:SetScript("OnLeave", hideOwnedTooltip)
+    panel:SetScript("OnEnter", function(button)
+        setGoldBorder(button, 1.1)
+        showLootHint()
+    end)
+    panel:SetScript("OnLeave", function(button)
+        setGoldBorder(button, 1)
+        hideOwnedTooltip(button)
+    end)
+    panel:SetScript("OnMouseDown", function(button, mouseButton)
+        if mouseButton == "LeftButton" then setGoldBorder(button, 1.2) end
+    end)
+    panel:SetScript("OnMouseUp", function(button, mouseButton)
+        if mouseButton == "LeftButton" then
+            setGoldBorder(button, button:IsMouseOver() and 1.1 or 1)
+        end
+    end)
 
     rateText = addGoldText("LEFT", 8)
     totalText = addGoldText("RIGHT", -8)
@@ -208,6 +215,7 @@ function Stopwatch:Init()
     end)
     panel:SetScript("OnHide", function()
         watch:SetFrameStrata(previousWatchStrata)
+        setGoldBorder(panel, 1)
         stopUpdates()
         hideOwnedTooltip(panel)
     end)
