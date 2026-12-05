@@ -223,7 +223,10 @@ local function enableLootButton(button)
             setHighlight(owner:IsMouseOver() and 0.1 or 0)
         end
     end)
-    button:SetScript("OnClick", function() Addon.LootWindow:Toggle() end)
+    button:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        Addon.LootWindow:Toggle()
+    end)
 end
 
 function Stopwatch:UpdateStrata()
