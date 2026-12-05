@@ -217,7 +217,7 @@ local function buildWindow()
     local label = combined:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     local labelGap = 5
     label:SetPoint("LEFT", combined, "RIGHT", labelGap, 0)
-    label:SetText("Combine and Order by value")
+    label:SetText("Combine and sort")
     combined:SetHitRectInsets(0, -label:GetStringWidth() - labelGap, 0, 0)
     combined:SetScript("OnClick", function()
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
