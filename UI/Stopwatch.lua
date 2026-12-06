@@ -90,7 +90,7 @@ local function showScanTooltip(button)
     local pricing = Addon.Pricing
     local status = pricing:GetScanStatus()
     if status == "scanning" then
-        GameTooltip:AddLine("Do not close AH while scanning", WHITE_FONT_COLOR:GetRGB())
+        GameTooltip:AddLine("Do not close AH while scanning.", WHITE_FONT_COLOR:GetRGB())
     else
         local age = getScanAge()
         GameTooltip:AddLine(age and formatScanAge(age) or "AH has never been scanned.", WHITE_FONT_COLOR:GetRGB())
@@ -115,14 +115,15 @@ end
 local function showLootHint(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_NONE")
     GameTooltip:SetText("<Click for Session Loot>", GREEN_FONT_COLOR:GetRGB())
-    if not Addon.Pricing:HasExternalPrices() then
-        local age = getScanAge()
-        if not Addon.Pricing:HasPrices() or not age then
-            GameTooltip:AddLine("No AH prices found.", RED_FONT_COLOR:GetRGB())
-            GameTooltip:AddLine("Visit AH to scan prices.", RED_FONT_COLOR:GetRGB())
-        elseif age > DAY then
-            GameTooltip:AddLine(formatScanAge(age), WHITE_FONT_COLOR:GetRGB())
-        end
+    local pricing = Addon.Pricing
+    local age = getScanAge()
+    if not pricing:HasListingVerifiedScan() or not age then
+        GameTooltip:AddLine("No AH prices found.", RED_FONT_COLOR:GetRGB())
+        GameTooltip:AddLine("Visit AH to scan prices.", RED_FONT_COLOR:GetRGB())
+    elseif not pricing:HasPrices() then
+        GameTooltip:AddLine("No AH prices met the listing minimum.", RED_FONT_COLOR:GetRGB())
+    elseif age > DAY then
+        GameTooltip:AddLine(formatScanAge(age), WHITE_FONT_COLOR:GetRGB())
     end
     showTooltipBelow(owner)
 end

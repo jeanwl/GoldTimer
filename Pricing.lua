@@ -5,47 +5,29 @@ Addon.Pricing = Pricing
 
 local AH = C_AuctionHouse
 local SCAN_COOLDOWN = 15 * 60
-local SCAN_TIMEOUT = 60
+local SCAN_TIMEOUT = 90
 local SCAN_BATCH_SIZE = 500
 local SCAN_RETRY_DELAY = 0.2
 local AUCTION_PAYOUT_PERCENT = 95
+local MIN_LISTINGS = 5
 
 local db
-local externalPriceItemID
 local isAuctionHouseOpen = false
 local scanTimeout, cooldownTimer
 local scanResults, scanInterrupted
 local lastScanFailure
 
-local function getAuctionatorPrice(itemID)
-    local api = Auctionator and Auctionator.API and Auctionator.API.v1
-    if api and type(api.GetAuctionPriceByItemID) == "function" then
-        local price = api.GetAuctionPriceByItemID("Gold Timer", itemID)
-        if type(price) == "number" and price > 0 then return price end
-    end
-end
-
-function Pricing:HasExternalPrices()
-    if externalPriceItemID and not getAuctionatorPrice(externalPriceItemID) then
-        externalPriceItemID = nil
-    end
-    return externalPriceItemID ~= nil
+function Pricing:HasListingVerifiedScan()
+    return db.priceMinListings == MIN_LISTINGS
 end
 
 function Pricing:HasPrices()
-    return next(db.prices) ~= nil
+    return self:HasListingVerifiedScan() and next(db.prices) ~= nil
 end
 
 function Pricing:GetMarketPrice(itemID)
-    local price = getAuctionatorPrice(itemID)
-    if price then
-        local firstPrice = externalPriceItemID == nil
-        externalPriceItemID = itemID
-        if firstPrice then Addon:OnPricesUpdated() end
-        return price
-    end
-    price = db.prices[itemID]
-    if price and price > 0 then return price end
+    if not self:HasListingVerifiedScan() then return end
+    return db.prices[itemID]
 end
 
 function Pricing:GetLootValue(itemID, itemLink, quantity)
@@ -53,11 +35,15 @@ function Pricing:GetLootValue(itemID, itemLink, quantity)
     local name, _, quality, _, _, _, _, _, _, _, vendorCopper, _, _, bindType = C_Item.GetItemInfo(itemLink)
     if not name then return end
 
-    if quality ~= Enum.ItemQuality.Poor and marketCopper and (bindType == Enum.ItemBind.None
+    local vendorValue = (vendorCopper or 0) * quantity
+    if marketCopper and (bindType == Enum.ItemBind.None
         or bindType == Enum.ItemBind.OnEquip or bindType == Enum.ItemBind.OnUse) then
-        return math.floor(marketCopper * quantity * AUCTION_PAYOUT_PERCENT / 100 + 0.5), quality
+        local auctionValue = math.floor(marketCopper * quantity * AUCTION_PAYOUT_PERCENT / 100 + 0.5)
+        if auctionValue > vendorValue then
+            return auctionValue, quality
+        end
     end
-    return (vendorCopper or 0) * quantity, quality
+    return vendorValue, quality
 end
 
 function Pricing:GetLastScan()
@@ -88,7 +74,6 @@ function Pricing:GetScanStatus()
             and math.floor(scanResults.processed * 100 / scanResults.count) or 0
         return "scanning", progress
     end
-    if self:HasExternalPrices() then return "hidden" end
     if getCooldown() > 0 then return "cooldown" end
     if not AH.IsThrottledMessageSystemReady() then return "busy" end
     return "ready"
@@ -138,7 +123,7 @@ end
 
 local function newScanResults(count)
     return {
-        count = count, index = 0, processed = 0, prices = {}, secondPrices = {},
+        count = count, index = 0, processed = 0, prices = {}, secondPrices = {}, listingCounts = {},
         pending = {}, retryIndex = 1, retryCount = 0,
     }
 end
@@ -151,6 +136,8 @@ local function collectListing(results, index)
     end
     if buyoutCopper == 0 then return true end
 
+    local listingCounts = results.listingCounts
+    listingCounts[itemID] = (listingCounts[itemID] or 0) + 1
     local prices, secondPrices = results.prices, results.secondPrices
     local unitCopper = math.max(1, math.floor(buyoutCopper / quantity))
     local lowest = prices[itemID]
@@ -222,10 +209,15 @@ local function collectPrices(results)
         finishScan("noBuyouts")
         return
     end
-    for itemID, secondLowest in pairs(results.secondPrices) do
-        results.prices[itemID] = secondLowest
+    for itemID, lowest in pairs(results.prices) do
+        if results.listingCounts[itemID] >= MIN_LISTINGS then
+            results.prices[itemID] = results.secondPrices[itemID] or lowest
+        else
+            results.prices[itemID] = nil
+        end
     end
     db.prices = results.prices
+    db.priceMinListings = MIN_LISTINGS
     db.lastScan = GetServerTime()
     Addon.Session:RepriceLoot()
     finishScan()
