@@ -244,7 +244,23 @@ function Stopwatch:Init()
     panel:SetPoint("TOPLEFT", watch, "BOTTOMLEFT", -0.5, 1)
     panel:SetPoint("TOPRIGHT", watch, "BOTTOMRIGHT", 0.5, 1)
 
-    rateMoney = addMoneyRow("Per hour:", 0, "Frame")
+    local rateRow
+    rateMoney, rateRow = addMoneyRow("Per hour:", 0, "Frame")
+    rateRow:EnableMouse(true)
+    rateRow:RegisterForDrag("LeftButton")
+    local draggingRateRow
+    rateRow:SetScript("OnDragStart", function()
+        draggingRateRow = true
+        StopwatchFrame_OnDragStart(watch)
+    end)
+    local function stopRateDrag()
+        if draggingRateRow then
+            draggingRateRow = false
+            watch:StopMovingOrSizing()
+        end
+    end
+    rateRow:SetScript("OnDragStop", stopRateDrag)
+
     totalMoney, totalRow = addMoneyRow("Total:", -MONEY_ROW_HEIGHT, "Button")
     enableLootButton(totalRow)
 
@@ -262,15 +278,37 @@ function Stopwatch:Init()
     scanButton:SetScript("OnLeave", hideOwnedTooltip)
     scanButton:HookScript("OnHide", hideOwnedTooltip)
 
-    local previousWatchStrata
+    local function updateHover(frame)
+        if not rateRow:IsMouseOver() then
+            StopwatchFrame_OnUpdate(frame)
+        elseif not frame.prevMouseIsOver then
+            UIFrameFadeIn(StopwatchTabFrame, CHAT_FRAME_FADE_TIME)
+            frame.prevMouseIsOver = true
+        end
+    end
+    -- Blizzard restores its hover script after a click or drag on the stopwatch.
+    local function enableRateHover(frame)
+        if panel:IsVisible() then frame:SetScript("OnUpdate", updateHover) end
+    end
+    watch:HookScript("OnMouseUp", enableRateHover)
+    watch:HookScript("OnDragStop", enableRateHover)
+
+    local previousWatchStrata, previousWatchTitle, previousWatchUpdate
     panel:SetScript("OnShow", function()
         previousWatchStrata = watch:GetFrameStrata()
+        previousWatchTitle = StopwatchTitle:GetText()
+        previousWatchUpdate = watch:GetScript("OnUpdate") or StopwatchFrame_OnUpdate
+        StopwatchTitle:SetText("Gold Timer")
+        enableRateHover(watch)
         self:UpdateStrata()
         self:RefreshPricing()
         self:Refresh()
     end)
     panel:SetScript("OnHide", function()
+        stopRateDrag()
         watch:SetFrameStrata(previousWatchStrata)
+        StopwatchTitle:SetText(previousWatchTitle)
+        watch:SetScript("OnUpdate", previousWatchUpdate)
         stopUpdates()
     end)
     watch:HookScript("OnHide", function(self)
@@ -296,6 +334,10 @@ end
 
 function Stopwatch:IsShown()
     return StopwatchFrame:IsShown() and panel:IsShown()
+end
+
+function Stopwatch:GetGoldPanel()
+    return panel
 end
 
 function Stopwatch:Open()

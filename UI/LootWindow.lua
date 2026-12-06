@@ -148,6 +148,13 @@ function LootWindow:Refresh()
     scrollBox:SetScrollPercentage(scrollPercentage)
 end
 
+local function savePosition(window)
+    GoldTimerDB.lootWindowPosition = {
+        x = window:GetLeft() - UIParent:GetLeft(),
+        y = window:GetTop() - UIParent:GetTop(),
+    }
+end
+
 local function buildWindow()
     -- Show four loot cards by default and allow resizing down to two.
     local width, defaultHeight, minHeight, maxHeight = 220, 262, 166, 800
@@ -158,8 +165,18 @@ local function buildWindow()
     frame:Hide()
     frame:SetSize(width, height)
     local position = GoldTimerDB.lootWindowPosition
-    frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", position and position.x or 150,
-        position and position.y or -150)
+    if position then
+        frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", position.x, position.y)
+    else
+        local panelLeft, panelBottom, panelWidth = Addon.Stopwatch:GetGoldPanel():GetRect()
+        if panelLeft then
+            local x = panelLeft - UIParent:GetLeft() + (panelWidth - width) / 2
+            local y = panelBottom - UIParent:GetTop() - 30
+            frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x, y)
+        else
+            frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 150, -150)
+        end
+    end
     LootWindow:UpdateStrata()
     frame:SetToplevel(true)
     frame:SetClampedToScreen(true)
@@ -171,10 +188,7 @@ local function buildWindow()
     frame:SetScript("OnDragStart", frame.StartMoving)
     frame:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        GoldTimerDB.lootWindowPosition = {
-            x = self:GetLeft() - UIParent:GetLeft(),
-            y = self:GetTop() - UIParent:GetTop(),
-        }
+        savePosition(self)
     end)
     frame:SetTitle("Session Loot")
     frame.ClosePanelButton:SetScript("OnClick", function() frame:Hide() end)
@@ -265,6 +279,7 @@ end
 function LootWindow:Open()
     if not frame then buildWindow() end
     frame:Show()
+    if not GoldTimerDB.lootWindowPosition then savePosition(frame) end
     frame:Raise()
 end
 
