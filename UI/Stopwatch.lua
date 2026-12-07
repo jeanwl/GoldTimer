@@ -188,7 +188,7 @@ local function addMoneyRow(labelText, y, frameType)
     local label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     label:SetPoint("LEFT", row, "LEFT", 7, 0)
     label:SetText(labelText)
-    label:SetTextColor(GRAY_FONT_COLOR:GetRGB())
+    label:SetTextColor(LIGHTGRAY_FONT_COLOR:GetRGB())
 
     local money = CreateFrame("Frame", nil, row, "SmallMoneyFrameTemplate")
     MoneyFrame_SetType(money, "STATIC")
