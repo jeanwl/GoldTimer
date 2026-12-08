@@ -346,3 +346,7 @@ function Stopwatch:Open()
     StopwatchFrame:Show()
     panel:Show()
 end
+
+function Stopwatch:Close()
+    if self:IsShown() then StopwatchFrame:Hide() end
+end

@@ -1,4 +1,20 @@
 local addonName, Addon = ...
+local restoreLootWindow = false
+
+function Addon:ToggleWindows()
+    local lootWindowShown = self.LootWindow:IsShown()
+    if self.Stopwatch:IsShown() or lootWindowShown then
+        restoreLootWindow = lootWindowShown
+        self.Stopwatch:Close()
+        if lootWindowShown then self.LootWindow:Toggle() end
+    else
+        self.Stopwatch:Open()
+        if restoreLootWindow then
+            self.LootWindow:Open()
+            restoreLootWindow = false
+        end
+    end
+end
 
 function Addon:FormatCompactMoney(copper)
     if copper >= 10000 then copper = copper - copper % 100 end
@@ -40,11 +56,16 @@ loader:SetScript("OnEvent", function(self, event, loadedName)
     Addon.Pricing:Init(GoldTimerDB)
     Addon.Stopwatch:Init()
     Addon.Loot:Init()
+    Addon.MinimapButton:Init()
 
     SLASH_GOLDTIMER1 = "/gt"
     SLASH_GOLDTIMER2 = "/goldtimer"
-    SlashCmdList.GOLDTIMER = function()
-        Addon.Stopwatch:Open()
+    SlashCmdList.GOLDTIMER = function(message)
+        if strtrim(message or ""):lower() == "minimap" then
+            Addon.MinimapButton:Show()
+        else
+            Addon:ToggleWindows()
+        end
     end
 
     SLASH_GOLDTIMERTEST1 = "/gttest"

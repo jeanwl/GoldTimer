@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Gold Timer
-## Version: 1.0.0
+## Version: 1.0.1
 ## Dependencies: Blizzard_TimeManager, Blizzard_UIPanels_Game
 ## SavedVariablesPerCharacter: GoldTimerDB
 
@@ -9,4 +9,5 @@ Pricing.lua
 Loot.lua
 UI\Stopwatch.lua
 UI\LootWindow.lua
+UI\Minimap.lua
 Core.lua
