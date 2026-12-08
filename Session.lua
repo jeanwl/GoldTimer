@@ -123,7 +123,7 @@ local function getVariantKey(entry)
 end
 
 function Session:RemoveLoot(entry, combined)
-    if not entry or not entry.link or history[entry.index] ~= entry then return end
+    if not entry or history[entry.index] ~= entry then return end
 
     local variantKey = combined and getVariantKey(entry)
     local nextIndex, lastIndex = entry.index, #history

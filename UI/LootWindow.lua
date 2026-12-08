@@ -11,8 +11,8 @@ local ITEM_TEXT_INSET = ICON_INSET + ICON_SIZE + TEXT_GAP
 local ITEM_LINE_OFFSET = 7
 local frame
 
-local function hideItemTooltip(row)
-    if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
+local function hideOwnedTooltip(owner)
+    if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
 end
 
 local function showItemTooltip(row)
@@ -39,19 +39,47 @@ local function showItemTooltip(row)
     GameTooltip:ProcessInfo(info)
 end
 
-local function onItemClick(row, button)
-    if not row.link then return end
-    if button == "RightButton" then
-        local session = Addon.Session
-        local entry = session:GetLootHistory()[row:GetElementData().index]
-        local combined = frame.combined:GetChecked()
-        hideItemTooltip(row)
-        MenuUtil.CreateButtonContextMenu(row, { "Remove from Session Loot", function()
-            session:RemoveLoot(entry, combined)
-        end })
-    elseif IsModifiedClick() then
-        HandleModifiedItemClick(row.link)
+local function addRemoveButton(row)
+    local button = CreateFrame("Button", nil, row)
+    button:SetSize(14, 14)
+    button:SetPoint("BOTTOMRIGHT", -7, 5)
+    button:RegisterForClicks("LeftButtonUp")
+    button:Hide()
+
+    local texture = button:CreateTexture(nil, "ARTWORK")
+    texture:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
+    texture:SetAllPoints()
+    texture:SetAlpha(0.8)
+
+    local function clearHover()
+        texture:SetAlpha(0.8)
+        row:UnlockHighlight()
+        hideOwnedTooltip(button)
     end
+
+    button:SetScript("OnEnter", function()
+        texture:SetAlpha(1)
+        row:LockHighlight()
+        GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Exclude")
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function()
+        clearHover()
+        if not row:IsMouseOver() then button:Hide() end
+    end)
+    button:SetScript("OnHide", clearHover)
+    button:SetScript("OnClick", function()
+        local data = row:GetElementData()
+        if not data then return end
+        local session = Addon.Session
+        local entry = session:GetLootHistory()[data.index]
+        if not entry or entry.link ~= row.link then return end
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        button:Hide()
+        session:RemoveLoot(entry, frame.combined:GetChecked())
+    end)
+    return button
 end
 
 local function initRow(row, entry)
@@ -67,17 +95,33 @@ local function initRow(row, entry)
         local highlight = row:CreateTexture(nil, "OVERLAY")
         highlight:SetAtlas("looting_itemcard_stroke_clickstate")
         highlight:SetAllPoints()
+        highlight:SetAlpha(0.7)
         row:SetHighlightTexture(highlight, "ADD")
 
-        row:SetScript("OnEnter", showItemTooltip)
-        row:SetScript("OnLeave", hideItemTooltip)
-        row:HookScript("OnHide", hideItemTooltip)
-        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        row:SetScript("OnClick", onItemClick)
+        row.removeButton = addRemoveButton(row)
+        row:SetScript("OnEnter", function(self)
+            self.removeButton:Show()
+            showItemTooltip(self)
+        end)
+        row:SetScript("OnLeave", function(self)
+            hideOwnedTooltip(self)
+            if not self.removeButton:IsMouseOver() then self.removeButton:Hide() end
+        end)
+        row:HookScript("OnHide", function(self)
+            hideOwnedTooltip(self)
+            self.removeButton:Hide()
+        end)
+        row:RegisterForClicks("LeftButtonUp")
+        row:SetScript("OnClick", function(self)
+            if self.link and IsModifiedClick() then HandleModifiedItemClick(self.link) end
+        end)
         row.icon = CreateFrame("ItemButton", nil, row)
         row.icon:SetSize(ICON_SIZE, ICON_SIZE)
         row.icon:SetPoint("TOPLEFT", ICON_INSET, -4)
         row.icon:EnableMouse(false)
+        -- The remove button stays visible while the row or its button is hovered.
+        row.removeButton:HookScript("OnShow", function() row.icon:LockHighlight() end)
+        row.removeButton:HookScript("OnHide", function() row.icon:UnlockHighlight() end)
 
         row.name = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
         row.name:SetJustifyH("LEFT")
@@ -88,10 +132,12 @@ local function initRow(row, entry)
         row.value:SetMaxLines(1)
     end
 
-    if row.link ~= entry.link then hideItemTooltip(row) end
+    if row.link ~= entry.link then
+        hideOwnedTooltip(row)
+        row.removeButton:Hide()
+    end
     row.link = entry.link
     local isItem = entry.link ~= nil
-    row:GetHighlightTexture():SetAlpha(isItem and 0.7 or 0)
     local quantity = isItem and entry.quantity or 0
     row.quantity = quantity
     local quality = Enum.ItemQuality.Common
@@ -107,18 +153,18 @@ local function initRow(row, entry)
         local nameOffset = hasValue and ITEM_LINE_OFFSET or 0
         row.name:ClearAllPoints()
         row.name:SetPoint("LEFT", row, "LEFT", ITEM_TEXT_INSET, nameOffset)
-        row.name:SetPoint("RIGHT", row, "RIGHT", -6, nameOffset)
+        row.name:SetPoint("RIGHT", row, "RIGHT", hasValue and -6 or -25, nameOffset)
         row.name:SetWordWrap(not hasValue)
         row.name:SetMaxLines(hasValue and 1 or 2)
         row.name:SetText(name)
         row.value:SetPoint("LEFT", row, "LEFT", ITEM_TEXT_INSET, -ITEM_LINE_OFFSET)
-        row.value:SetPoint("RIGHT", row, "RIGHT", -6, -ITEM_LINE_OFFSET)
+        row.value:SetPoint("RIGHT", row, "RIGHT", -25, -ITEM_LINE_OFFSET)
     else
         iconTexture = C_CurrencyInfo.GetCoinIcon(entry.valueCopper)
         -- A leading 1 has extra space before its visible stroke in the loot font.
         local inset = amount:sub(1, 1) == "1" and TEXT_GAP - 1 or TEXT_GAP
         row.value:SetPoint("LEFT", row.icon, "RIGHT", inset, -0.5)
-        row.value:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+        row.value:SetPoint("RIGHT", row, "RIGHT", -25, 0)
     end
     row.name:SetShown(isItem)
     row.value:SetText(amount)
@@ -131,7 +177,10 @@ local function initRow(row, entry)
     row.icon.icon:SetTexture(iconTexture)
     row.icon.Count:SetText(quantity)
     row.icon.Count:SetShown(quantity > 1)
-    if row:IsMouseMotionFocus() then showItemTooltip(row) end
+    if row:IsMouseMotionFocus() then
+        row.removeButton:Show()
+        showItemTooltip(row)
+    end
 end
 
 function LootWindow:Refresh()
