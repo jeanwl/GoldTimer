@@ -51,9 +51,21 @@ loader:SetScript("OnEvent", function(self, event, loadedName)
     self:UnregisterEvent("ADDON_LOADED")
     self:RegisterEvent("PLAYER_LOGOUT")
 
-    GoldTimerDB = GoldTimerDB or { prices = {} }
+    GoldTimerDB = GoldTimerDB or {}
+    -- Remove legacy per-character Auction House fields. This cleanup can be dropped
+    -- once upgrades from versions that used the old database structure are no longer supported.
+    GoldTimerDB.prices = nil
+    GoldTimerDB.priceMinListings = nil
+    GoldTimerDB.lastScan = nil
+    GoldTimerDB.lastScanRequested = nil
+    GoldTimerDB.lastRequestMarket = nil
+    GoldTimerDB.lastScannerGUID = nil
+    GoldTimerDB.lastScannerName = nil
+    GoldTimerDB.lastAuctionHouse = nil
+    GoldTimerDB.unidentifiedScan = nil
+    GoldTimerMarketScans = GoldTimerMarketScans or {}
 
-    Addon.Pricing:Init(GoldTimerDB)
+    Addon.Pricing:Init(GoldTimerMarketScans)
     Addon.Stopwatch:Init()
     Addon.Loot:Init()
     Addon.MinimapButton:Init()

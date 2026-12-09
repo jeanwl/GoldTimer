@@ -16,18 +16,20 @@ Built for **WoW Forever**. No other addons are required.
 - Click the **Total** row to open **Session Loot**. Use **Combine and sort** to group identical items and sort by value.
 - Mouseover any item in **Session Loot** and click the **Exclude icon** to remove it from your session and update your totals.
 - Press **Reset** to clear the session data.
-- For Auction House estimates, open the Auction House and click **Scan AH**. Keep it open until the scan finishes. Scans are limited to once every 15 minutes.
+- For Auction House estimates, open your faction's Auction House and click **Scan AH**. Keep it open until the scan finishes. Full scans are limited to once every 15 minutes per account.
+- Characters from the same ruleset and faction share prices from completed scans.
 
 ## How loot is valued
 
-Items are valued at their vendor sell price or estimated Auction House value, whichever is higher.
+Items are valued at their vendor sell price or estimated Auction House value (after the 5% cut), whichever is higher.
 
 Gold Timer only considers an item's Auction House value if it finds at least five buyout listings. It uses the second-lowest buyout price.
 
 ## Upcoming features
 
 - **Session recovery** — restore tracked loot, elapsed time, and whether the stopwatch was playing or paused.
-- **Shared Auction House scans** — reuse a scan across characters on the same realm and faction.
+- **Horizontal layout** — offer a wider, shorter option for the stopwatch and gold display.
+- **Undo Exclusions** — restore excluded loot, so you can check how excluding an item changes your gold per hour, then add it back.
 - **Optional third-party pricing** — read Auction House prices from supported addons when detected. Gold Timer's own scanner will remain available.
 - **Localization** — translate Gold Timer's interface and messages.
 - **Disenchant valuation** — add a Use Disenchant Value checkbox to a right-click menu on the Session Loot header.

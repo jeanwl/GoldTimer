@@ -2,6 +2,7 @@
 ## Title: Gold Timer
 ## Version: 1.0.1
 ## Dependencies: Blizzard_TimeManager, Blizzard_UIPanels_Game
+## SavedVariables: GoldTimerMarketScans
 ## SavedVariablesPerCharacter: GoldTimerDB
 
 Session.lua

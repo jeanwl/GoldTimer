@@ -10,30 +10,38 @@ local SCAN_BATCH_SIZE = 500
 local SCAN_RETRY_DELAY = 0.2
 local AUCTION_PAYOUT_PERCENT = 95
 local MIN_LISTINGS = 5
+local EMPTY_SCAN = {}
 
-local db
+local marketScans, marketKey, ruleset
+local scan = EMPTY_SCAN
 local isAuctionHouseOpen = false
+local isAuctioneerIdentified = false
+local isNeutralAuctionHouse = false
 local scanTimeout, cooldownTimer
 local scanResults, scanInterrupted
-local lastScanFailure
+local request, lastScanFailure, failureMarket
 
 function Pricing:HasListingVerifiedScan()
-    return db.priceMinListings == MIN_LISTINGS
+    return scan.priceMinListings == MIN_LISTINGS
 end
 
 function Pricing:HasPrices()
-    return self:HasListingVerifiedScan() and next(db.prices) ~= nil
+    return self:HasListingVerifiedScan() and next(scan.prices) ~= nil
 end
 
 function Pricing:GetMarketPrice(itemID)
     if not self:HasListingVerifiedScan() then return end
-    return db.prices[itemID]
+    return scan.prices[itemID]
 end
 
 function Pricing:GetLootValue(itemID, itemLink, quantity)
     local marketCopper = self:GetMarketPrice(itemID)
-    local name, _, quality, _, _, _, _, _, _, _, vendorCopper, _, _, bindType = C_Item.GetItemInfo(itemLink)
+    local name, _, quality, _, _, _, _, _, _, _, vendorCopper, classID, _, bindType = C_Item.GetItemInfo(itemLink)
     if not name then return end
+
+    if classID == Enum.ItemClass.Questitem and bindType == Enum.ItemBind.OnAcquire then
+        return 0, quality
+    end
 
     local vendorValue = (vendorCopper or 0) * quantity
     if marketCopper and (bindType == Enum.ItemBind.None
@@ -47,15 +55,40 @@ function Pricing:GetLootValue(itemID, itemLink, quantity)
 end
 
 function Pricing:GetLastScan()
-    return db.lastScan
+    return scan.lastScan
 end
 
-function Pricing:GetLastScanRequest()
-    return db.lastScanRequested
+local function getRulesetName()
+    local rules = Enum.GameRule
+    if C_GameRules.IsGameRuleActive(rules.HardcoreRuleset) then return "Hardcore" end
+    local pvp = C_GameRules.IsGameRuleActive(rules.PvPRuleset)
+    if C_GameRules.IsGameRuleActive(rules.RPRuleset) then return pvp and "RP-PvP" or "RP" end
+    return pvp and "PvP" or "PvE"
+end
+
+function Pricing:GetScanAttribution()
+    local latest = marketScans.lastAccountScan
+    if not latest then return end
+
+    local detail, accountScanTime
+    local faction = UnitFactionGroup("player")
+    if latest.ruleset and ruleset and latest.ruleset ~= ruleset then
+        detail = latest.rulesetName or "Other ruleset"
+    elseif latest.faction and faction and latest.faction ~= faction then
+        detail = (latest.faction == "Alliance" and FACTION_ALLIANCE or FACTION_HORDE) or latest.faction
+    end
+    if latest.market ~= marketKey or (latest.lastScan or 0) > (scan.lastScan or 0) then
+        accountScanTime = latest.lastScan
+    end
+    local playerGUID = UnitGUID("player")
+    if playerGUID and latest.lastScannerGUID and latest.lastScannerGUID ~= playerGUID then
+        return latest.lastScannerName, detail, accountScanTime
+    end
+    return nil, detail, accountScanTime
 end
 
 function Pricing:GetLastScanFailure()
-    return lastScanFailure
+    if failureMarket == marketKey then return lastScanFailure end
 end
 
 function Pricing:IsAuctionHouseOpen()
@@ -63,13 +96,17 @@ function Pricing:IsAuctionHouseOpen()
 end
 
 local function getCooldown()
-    local lastRequest = db.lastScanRequested or db.lastScan
+    local latest = marketScans.lastAccountScan
+    local lastRequest = latest and latest.requestedAt
     return lastRequest and math.max(0, lastRequest + SCAN_COOLDOWN - GetServerTime()) or 0
 end
 
 function Pricing:GetScanStatus()
     if not isAuctionHouseOpen then return "hidden" end
-    if scanTimeout and not scanInterrupted then
+    if isNeutralAuctionHouse then return "unsupported" end
+    if not isAuctioneerIdentified or not marketKey then return "unidentified" end
+    if scanTimeout then
+        if scanInterrupted then return "busy" end
         local progress = scanResults and scanResults.count > 0
             and math.floor(scanResults.processed * 100 / scanResults.count) or 0
         return "scanning", progress
@@ -91,11 +128,28 @@ local function scheduleCooldownRefresh()
     end
 end
 
+local function selectMarket(house)
+    ruleset = C_GameRules.GetCurrentGameModeRecordID()
+    if ruleset == 0 then ruleset = nil end
+    marketKey = nil
+    if house and ruleset and ruleset > 0 then
+        marketKey = format("%d:%s", ruleset, house)
+    end
+
+    local selected = marketKey and marketScans[marketKey] or EMPTY_SCAN
+    if scan ~= selected then
+        scan = selected
+        Addon.Session:RepriceLoot()
+    end
+end
+
 local function finishScan(failure)
     scanTimeout:Cancel()
     scanTimeout = nil
     scanResults = nil
     lastScanFailure = failure
+    failureMarket = request.market
+    request = nil
     Addon:OnPricesUpdated()
 end
 
@@ -114,9 +168,16 @@ function Pricing:Scan()
 
     scanInterrupted = false
     lastScanFailure = nil
-    db.lastScanRequested = GetServerTime()
+    request = {
+        requestedAt = GetServerTime(),
+        market = marketKey,
+        faction = UnitFactionGroup("player"),
+        ruleset = ruleset,
+        rulesetName = getRulesetName(),
+        lastScannerGUID = UnitGUID("player"),
+        lastScannerName = GetUnitName("player", true),
+    }
     scanTimeout = C_Timer.NewTimer(SCAN_TIMEOUT, onScanTimeout)
-    scheduleCooldownRefresh()
     Addon:OnPricesUpdated()
     AH.ReplicateItems()
 end
@@ -216,24 +277,47 @@ local function collectPrices(results)
             results.prices[itemID] = nil
         end
     end
-    db.prices = results.prices
-    db.priceMinListings = MIN_LISTINGS
-    db.lastScan = GetServerTime()
-    Addon.Session:RepriceLoot()
+    local completedScan = {
+        prices = results.prices,
+        priceMinListings = MIN_LISTINGS,
+        lastScan = GetServerTime(),
+    }
+    marketScans[request.market] = completedScan
+    if marketKey == request.market then
+        scan = completedScan
+        Addon.Session:RepriceLoot()
+    end
     finishScan()
 end
 
-function Pricing:Init(saved)
-    db = saved
+function Pricing:Init(shared)
+    marketScans = shared
+    for key, cachedScan in pairs(marketScans) do
+        if key:match(":Neutral$") then
+            marketScans[key] = nil
+        elseif key ~= "lastAccountScan" then
+            cachedScan.requestedAt = nil
+            cachedScan.lastScannerGUID = nil
+            cachedScan.lastScannerName = nil
+        end
+    end
     scheduleCooldownRefresh()
 
     local events = CreateFrame("Frame")
+    events:RegisterEvent("PLAYER_LOGIN")
     events:RegisterEvent("AUCTION_HOUSE_SHOW")
     events:RegisterEvent("AUCTION_HOUSE_CLOSED")
     events:RegisterEvent("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
     events:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")
-    events:SetScript("OnEvent", function(_, event)
-        if event == "AUCTION_HOUSE_SHOW" then
+    events:SetScript("OnEvent", function(frame, event)
+        if event == "PLAYER_LOGIN" then
+            frame:UnregisterEvent(event)
+            selectMarket(UnitFactionGroup("player"))
+        elseif event == "AUCTION_HOUSE_SHOW" then
+            isAuctioneerIdentified = UnitExists("npc")
+            local house = isAuctioneerIdentified and UnitFactionGroup("npc")
+            isNeutralAuctionHouse = isAuctioneerIdentified and house ~= "Alliance" and house ~= "Horde"
+            selectMarket(not isNeutralAuctionHouse and house or UnitFactionGroup("player"))
             isAuctionHouseOpen = true
             Addon:OnAuctionHouseVisibilityChanged()
         elseif event == "AUCTION_HOUSE_CLOSED" then
@@ -247,6 +331,11 @@ function Pricing:Init(saved)
             end
         elseif event == "REPLICATE_ITEM_LIST_UPDATE" then
             if not scanTimeout then return end
+            if not request.lastScan then
+                request.lastScan = GetServerTime()
+                marketScans.lastAccountScan = request
+                scheduleCooldownRefresh()
+            end
             if scanInterrupted then
                 finishScan("closed")
                 return
