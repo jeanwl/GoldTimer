@@ -19,6 +19,24 @@ function Session:GetElapsed()
     return elapsedSeconds
 end
 
+function Session:GetSnapshot()
+    local elapsed = self:GetElapsed()
+    local playing = self:IsRunning()
+    if not playing and elapsed == 0 and #history == 0 then return end
+
+    return { elapsed = elapsed, playing = playing, loot = history }
+end
+
+function Session:Restore(snapshot)
+    history = snapshot.loot
+    elapsedSeconds = snapshot.elapsed
+    readTimer = nil
+    totalCopper = 0
+    for _, entry in ipairs(history) do
+        totalCopper = totalCopper + entry.valueCopper
+    end
+end
+
 function Session:Start(nativeTimer)
     if self:IsRunning() then return end
     readTimer = nativeTimer

@@ -43,6 +43,7 @@ local loader = CreateFrame("Frame")
 loader:RegisterEvent("ADDON_LOADED")
 loader:SetScript("OnEvent", function(self, event, loadedName)
     if event == "PLAYER_LOGOUT" then
+        GoldTimerDB.session = Addon.Stopwatch:SaveSession()
         GoldTimerDB.stopwatchOpen = Addon.Stopwatch:IsShown()
         GoldTimerDB.lootWindowOpen = Addon.LootWindow:IsShown()
         return
@@ -85,6 +86,11 @@ loader:SetScript("OnEvent", function(self, event, loadedName)
         Addon.Loot:Simulate()
     end
 
+    if GoldTimerDB.session then
+        Addon.Stopwatch:RestoreSession(GoldTimerDB.session)
+        GoldTimerDB.session = nil
+        Addon.Loot:LoadUncachedItems()
+    end
     if GoldTimerDB.stopwatchOpen then Addon.Stopwatch:Open() end
     if GoldTimerDB.lootWindowOpen then Addon.LootWindow:Open() end
 end)

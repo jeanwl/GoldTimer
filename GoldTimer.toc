@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Gold Timer
-## Version: 1.0.1
+## Version: 1.1.0
 ## Dependencies: Blizzard_TimeManager, Blizzard_UIPanels_Game
 ## SavedVariables: GoldTimerMarketScans
 ## SavedVariablesPerCharacter: GoldTimerDB

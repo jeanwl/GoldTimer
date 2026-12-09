@@ -361,6 +361,25 @@ function Stopwatch:GetGoldPanel()
     return panel
 end
 
+function Stopwatch:SaveSession()
+    if not isTrackingEnabled or StopwatchTicker.reverse then return end
+
+    local snapshot = Addon.Session:GetSnapshot()
+    if snapshot then snapshot.stopwatchElapsed = readTimer() end
+    return snapshot
+end
+
+function Stopwatch:RestoreSession(snapshot)
+    Stopwatch_Pause()
+    StopwatchTicker.timer = snapshot.stopwatchElapsed
+    StopwatchTicker.reverse = false
+    StopwatchTicker_Update()
+
+    Addon.Session:Restore(snapshot)
+    isTrackingEnabled = true
+    if snapshot.playing then Stopwatch_Play() end
+end
+
 function Stopwatch:Open()
     isTrackingEnabled = true
     syncPlaying()

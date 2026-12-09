@@ -42,6 +42,21 @@ local function compileFormats(...)
     return formats
 end
 
+local function loadItemValue(entry)
+    Item:CreateFromItemLink(entry.link):ContinueOnItemLoad(function()
+        local valueCopper, quality = Addon.Pricing:GetLootValue(entry.itemID, entry.link, entry.quantity)
+        if valueCopper then Addon.Session:ResolveLootValue(entry, valueCopper, quality) end
+    end)
+end
+
+function Loot:LoadUncachedItems()
+    for _, entry in ipairs(Addon.Session:GetLootHistory()) do
+        if entry.link and (not entry.quality or not C_Item.IsItemDataCachedByID(entry.link)) then
+            loadItemValue(entry)
+        end
+    end
+end
+
 local function trackItem(message, itemFormats)
     local link, count = matchMessage(message, itemFormats)
     if not link then return end
@@ -52,12 +67,7 @@ local function trackItem(message, itemFormats)
     local session, pricing = Addon.Session, Addon.Pricing
     local valueCopper, quality = pricing:GetLootValue(itemID, link, quantity)
     local entry = session:AddLoot(itemID, link, quantity, valueCopper or 0, quality)
-    if entry and not valueCopper then
-        Item:CreateFromItemLink(link):ContinueOnItemLoad(function()
-            local loadedValue, loadedQuality = pricing:GetLootValue(itemID, link, quantity)
-            session:ResolveLootValue(entry, loadedValue or 0, loadedQuality)
-        end)
-    end
+    if entry and not valueCopper then loadItemValue(entry) end
 end
 
 local coinValues = { gold = 10000, silver = 100, copper = 1 }

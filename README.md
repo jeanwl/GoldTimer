@@ -18,6 +18,7 @@ Built for **WoW Forever**. No other addons are required.
 - Press **Reset** to clear the session data.
 - For Auction House estimates, open your faction's Auction House and click **Scan AH**. Keep it open until the scan finishes. Full scans are limited to once every 15 minutes per account.
 - Characters from the same ruleset and faction share prices from completed scans.
+- Your loot, elapsed time, and play or pause state are restored when you reload UI or log back in.
 
 ## How loot is valued
 
@@ -27,7 +28,6 @@ Gold Timer only considers an item's Auction House value if it finds at least fiv
 
 ## Upcoming features
 
-- **Session recovery** — restore tracked loot, elapsed time, and whether the stopwatch was playing or paused.
 - **Horizontal layout** — offer a wider, shorter option for the stopwatch and gold display.
 - **Undo Exclusions** — restore excluded loot, so you can check how excluding an item changes your gold per hour, then add it back.
 - **Optional third-party pricing** — read Auction House prices from supported addons when detected. Gold Timer's own scanner will remain available.
