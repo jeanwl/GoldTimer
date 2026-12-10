@@ -10,7 +10,7 @@ Built for **WoW Forever**. No other addons are required.
 
 ## How to use
 
-- Use the minimap button, Addon Compartment or `/gt` to open Gold Timer Shift-click hides the minimap button. Type `/gt minimap` to bring it back.
+- Use the minimap button, Addon Compartment or `/gt` to open Gold Timer. Shift-click hides the minimap button. Type `/gt minimap` to bring it back.
 - For an action bar shortcut, create a macro named `gt` with `/gt` as its only line. To give it the same pocket-watch icon as the minimap button, paste `/run EditMacro("gt", nil, 134376)` into chat.
 - Press **Play** on the stopwatch to start tracking your gold and loot.
 - Click the **Total** row to open **Session Loot**. Use **Combine and sort** to group identical items and sort by value.

@@ -12,7 +12,7 @@ local AUCTION_PAYOUT_PERCENT = 95
 local MIN_LISTINGS = 5
 local EMPTY_SCAN = {}
 
-local marketScans, marketKey, ruleset
+local marketScans, marketKey
 local scan = EMPTY_SCAN
 local isAuctionHouseOpen = false
 local isAuctioneerIdentified = false
@@ -58,35 +58,6 @@ function Pricing:GetLastScan()
     return scan.lastScan
 end
 
-local function getRulesetName()
-    local rules = Enum.GameRule
-    if C_GameRules.IsGameRuleActive(rules.HardcoreRuleset) then return "Hardcore" end
-    local pvp = C_GameRules.IsGameRuleActive(rules.PvPRuleset)
-    if C_GameRules.IsGameRuleActive(rules.RPRuleset) then return pvp and "RP-PvP" or "RP" end
-    return pvp and "PvP" or "PvE"
-end
-
-function Pricing:GetScanAttribution()
-    local latest = marketScans.lastAccountScan
-    if not latest then return end
-
-    local detail, accountScanTime
-    local faction = UnitFactionGroup("player")
-    if latest.ruleset and ruleset and latest.ruleset ~= ruleset then
-        detail = latest.rulesetName or "Other ruleset"
-    elseif latest.faction and faction and latest.faction ~= faction then
-        detail = (latest.faction == "Alliance" and FACTION_ALLIANCE or FACTION_HORDE) or latest.faction
-    end
-    if latest.market ~= marketKey or (latest.lastScan or 0) > (scan.lastScan or 0) then
-        accountScanTime = latest.lastScan
-    end
-    local playerGUID = UnitGUID("player")
-    if playerGUID and latest.lastScannerGUID and latest.lastScannerGUID ~= playerGUID then
-        return latest.lastScannerName, detail, accountScanTime
-    end
-    return nil, detail, accountScanTime
-end
-
 function Pricing:GetLastScanFailure()
     if failureMarket == marketKey then return lastScanFailure end
 end
@@ -96,8 +67,7 @@ function Pricing:IsAuctionHouseOpen()
 end
 
 local function getCooldown()
-    local latest = marketScans.lastAccountScan
-    local lastRequest = latest and latest.requestedAt
+    local lastRequest = marketScans.lastScanRequestedAt
     return lastRequest and math.max(0, lastRequest + SCAN_COOLDOWN - GetServerTime()) or 0
 end
 
@@ -111,16 +81,23 @@ function Pricing:GetScanStatus()
             and math.floor(scanResults.processed * 100 / scanResults.count) or 0
         return "scanning", progress
     end
-    if getCooldown() > 0 then return "cooldown" end
+    local remaining = getCooldown()
+    if remaining > 0 then return "cooldown", remaining end
     if not AH.IsThrottledMessageSystemReady() then return "busy" end
     return "ready"
 end
 
 local function scheduleCooldownRefresh()
-    if cooldownTimer then cooldownTimer:Cancel() end
+    if cooldownTimer then
+        cooldownTimer:Cancel()
+        cooldownTimer = nil
+    end
+    if not isAuctionHouseOpen then return end
+
     local remaining = getCooldown()
     if remaining > 0 then
-        cooldownTimer = C_Timer.NewTimer(remaining, function()
+        local nextMinute = remaining - (math.ceil(remaining / 60) - 1) * 60
+        cooldownTimer = C_Timer.NewTimer(nextMinute, function()
             cooldownTimer = nil
             scheduleCooldownRefresh()
             Addon:OnPricesUpdated()
@@ -129,8 +106,7 @@ local function scheduleCooldownRefresh()
 end
 
 local function selectMarket(house)
-    ruleset = C_GameRules.GetCurrentGameModeRecordID()
-    if ruleset == 0 then ruleset = nil end
+    local ruleset = C_GameRules.GetCurrentGameModeRecordID()
     marketKey = nil
     if house and ruleset and ruleset > 0 then
         marketKey = format("%d:%s", ruleset, house)
@@ -171,11 +147,6 @@ function Pricing:Scan()
     request = {
         requestedAt = GetServerTime(),
         market = marketKey,
-        faction = UnitFactionGroup("player"),
-        ruleset = ruleset,
-        rulesetName = getRulesetName(),
-        lastScannerGUID = UnitGUID("player"),
-        lastScannerName = GetUnitName("player", true),
     }
     scanTimeout = C_Timer.NewTimer(SCAN_TIMEOUT, onScanTimeout)
     Addon:OnPricesUpdated()
@@ -292,17 +263,22 @@ end
 
 function Pricing:Init(shared)
     marketScans = shared
+    -- Migrate legacy account-wide Auction House data. This cleanup can be dropped
+    -- once upgrades from versions that used the old database structure are no longer supported.
+    local previousScan = marketScans.lastAccountScan
+    if previousScan then
+        marketScans.lastScanRequestedAt = marketScans.lastScanRequestedAt or previousScan.requestedAt
+        marketScans.lastAccountScan = nil
+    end
     for key, cachedScan in pairs(marketScans) do
         if key:match(":Neutral$") then
             marketScans[key] = nil
-        elseif key ~= "lastAccountScan" then
+        elseif key ~= "lastScanRequestedAt" then
             cachedScan.requestedAt = nil
             cachedScan.lastScannerGUID = nil
             cachedScan.lastScannerName = nil
         end
     end
-    scheduleCooldownRefresh()
-
     local events = CreateFrame("Frame")
     events:RegisterEvent("PLAYER_LOGIN")
     events:RegisterEvent("AUCTION_HOUSE_SHOW")
@@ -319,9 +295,11 @@ function Pricing:Init(shared)
             isNeutralAuctionHouse = isAuctioneerIdentified and house ~= "Alliance" and house ~= "Horde"
             selectMarket(not isNeutralAuctionHouse and house or UnitFactionGroup("player"))
             isAuctionHouseOpen = true
+            scheduleCooldownRefresh()
             Addon:OnAuctionHouseVisibilityChanged()
         elseif event == "AUCTION_HOUSE_CLOSED" then
             isAuctionHouseOpen = false
+            scheduleCooldownRefresh()
             Addon:OnAuctionHouseVisibilityChanged()
             if scanTimeout then
                 -- Leave the request pending until timeout so a late result can't
@@ -331,9 +309,9 @@ function Pricing:Init(shared)
             end
         elseif event == "REPLICATE_ITEM_LIST_UPDATE" then
             if not scanTimeout then return end
-            if not request.lastScan then
-                request.lastScan = GetServerTime()
-                marketScans.lastAccountScan = request
+            if request.requestedAt then
+                marketScans.lastScanRequestedAt = request.requestedAt
+                request.requestedAt = nil
                 scheduleCooldownRefresh()
             end
             if scanInterrupted then

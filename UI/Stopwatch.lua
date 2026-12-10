@@ -6,7 +6,7 @@ Addon.Stopwatch = Stopwatch
 local MONEY_ROW_HEIGHT = 17
 local DAY = 24 * 60 * 60
 local scanUnavailableText = {
-    unsupported = "Gold Timer does not support Neutral AH",
+    unsupported = "Gold Timer does not support Neutral AH.",
     unidentified = "Gold Timer could not identify this Auction House.",
 }
 local scanFailureText = {
@@ -63,9 +63,8 @@ local function getScanAge()
     if lastScan and lastScan > 0 then return math.max(0, GetServerTime() - lastScan) end
 end
 
-local function formatScanAge(age, prefix)
-    prefix = prefix or "AH scanned"
-    if age < 60 then return prefix .. " a few seconds ago." end
+local function formatScanAge(age)
+    if age < 60 then return "The AH was scanned a few seconds ago." end
 
     local duration, unit = 60, "minute"
     if age >= DAY then
@@ -74,7 +73,7 @@ local function formatScanAge(age, prefix)
         duration, unit = 60 * 60, "hour"
     end
     local count = math.floor(age / duration)
-    return format("%s %d %s ago.", prefix, count, count == 1 and unit or unit .. "s")
+    return format("The AH was scanned %d %s ago.", count, count == 1 and unit or unit .. "s")
 end
 
 local function showTooltipBelow(anchor)
@@ -93,7 +92,7 @@ local function showScanTooltip(button)
     GameTooltip:SetOwner(button, "ANCHOR_NONE")
     GameTooltip:ClearLines()
     local pricing = Addon.Pricing
-    local status = pricing:GetScanStatus()
+    local status, remaining = pricing:GetScanStatus()
     local unavailable = scanUnavailableText[status]
     if unavailable then
         local color = status == "unsupported" and RED_FONT_COLOR or WHITE_FONT_COLOR
@@ -101,30 +100,22 @@ local function showScanTooltip(button)
         showTooltipBelow(button)
         return
     end
-    local scannerName, detail, accountScanTime
     if status == "scanning" then
-        GameTooltip:AddLine("Do not close AH while scanning.", WHITE_FONT_COLOR:GetRGB())
+        GameTooltip:AddLine("Do not close the AH while scanning.", WHITE_FONT_COLOR:GetRGB())
     else
-        scannerName, detail, accountScanTime = pricing:GetScanAttribution()
-        local age = getScanAge()
-        local ageText = age and formatScanAge(age) or "AH has never been scanned."
-        if accountScanTime then
-            ageText = formatScanAge(math.max(0, GetServerTime() - accountScanTime), "Last full scan was")
-        end
-        GameTooltip:AddLine(ageText, WHITE_FONT_COLOR:GetRGB())
-        if scannerName then
-            local attribution = format("Scanned by %s", scannerName)
-            if detail then attribution = format("%s (%s)", attribution, detail) end
-            GameTooltip:AddLine(attribution, LIGHTGRAY_FONT_COLOR:GetRGB())
+        if status == "cooldown" then
+            local minutes = math.ceil(remaining / 60)
+            local message = format("Next scan available in %d %s", minutes, minutes == 1 and "minute" or "minutes")
+            GameTooltip:AddLine(message, RED_FONT_COLOR:GetRGB())
+            GameTooltip:AddLine("AH scans have a 15-minute account-wide cooldown.", WHITE_FONT_COLOR:GetRGB())
+        else
+            local age = getScanAge()
+            GameTooltip:AddLine(age and formatScanAge(age) or "The AH has never been scanned.", WHITE_FONT_COLOR:GetRGB())
         end
         local failure = scanFailureText[pricing:GetLastScanFailure()]
         if failure then GameTooltip:AddLine(failure, WHITE_FONT_COLOR:GetRGB()) end
     end
-    if status == "cooldown" then
-        local message = detail and "AH can only be scanned every 15 minutes per account."
-            or "AH can only be scanned every 15 minutes."
-        GameTooltip:AddLine(message, RED_FONT_COLOR:GetRGB())
-    elseif status == "busy" then
+    if status == "busy" then
         GameTooltip:AddLine("The AH is busy. Try again shortly.", RED_FONT_COLOR:GetRGB())
     end
     showTooltipBelow(button)
@@ -141,8 +132,8 @@ local function showLootHint(owner)
     local age = getScanAge()
     if age then GameTooltip:AddLine(formatScanAge(age), WHITE_FONT_COLOR:GetRGB()) end
     if not pricing:HasListingVerifiedScan() or not age then
-        GameTooltip:AddLine("No AH prices found.", RED_FONT_COLOR:GetRGB())
-        GameTooltip:AddLine("Visit AH to scan prices.", RED_FONT_COLOR:GetRGB())
+        GameTooltip:AddLine("No AH prices were found.", RED_FONT_COLOR:GetRGB())
+        GameTooltip:AddLine("Visit the AH to scan prices.", RED_FONT_COLOR:GetRGB())
     elseif not pricing:HasPrices() then
         GameTooltip:AddLine("No AH prices met the listing minimum.", RED_FONT_COLOR:GetRGB())
     end
@@ -154,7 +145,7 @@ function Stopwatch:RefreshPricing()
     local status, progress = Addon.Pricing:GetScanStatus()
     scanButton:SetShown(status ~= "hidden")
     scanButton:SetEnabled(status == "ready")
-    scanButton:SetText(progress and format("Scanning... %d%%", progress) or "Scan AH")
+    scanButton:SetText(status == "scanning" and progress and format("Scanning... %d%%", progress) or "Scan AH")
 
     if scanButton:IsVisible() and GameTooltip:IsOwned(scanButton) then
         showScanTooltip(scanButton)

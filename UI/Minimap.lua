@@ -52,7 +52,7 @@ function MinimapButton:Init()
         if IsShiftKeyDown() then
             GoldTimerDB.minimapHidden = true
             self:Hide()
-            print("Gold Timer minimap button hidden. Type /gt minimap to show it again.")
+            print("Gold Timer minimap button is now hidden. Type /gt minimap to show it again.")
         else
             PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
             Addon:ToggleWindows()
