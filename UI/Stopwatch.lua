@@ -6,6 +6,7 @@ Addon.Stopwatch = Stopwatch
 local MONEY_ROW_HEIGHT = 17
 local HORIZONTAL_RATE_WIDTH = 118
 local HORIZONTAL_TOTAL_WIDTH = 114
+local HORIZONTAL_WATCH_GAP = 3
 local LEGACY_TRIM_OVERHANG = 8
 local DAY = 24 * 60 * 60
 local scanUnavailableText = {
@@ -66,8 +67,8 @@ local function getScanAge()
     if lastScan and lastScan > 0 then return math.max(0, GetServerTime() - lastScan) end
 end
 
-local function formatScanAge(age)
-    if age < 60 then return "The AH was scanned a few seconds ago." end
+local function formatScanAge(age, prefix)
+    if age < 60 then return prefix .. " a few seconds ago." end
 
     local duration, unit = 60, "minute"
     if age >= DAY then
@@ -76,7 +77,7 @@ local function formatScanAge(age)
         duration, unit = 60 * 60, "hour"
     end
     local count = math.floor(age / duration)
-    return format("The AH was scanned %d %s ago.", count, count == 1 and unit or unit .. "s")
+    return format("%s %d %s ago.", prefix, count, count == 1 and unit or unit .. "s")
 end
 
 local function showTooltipBelow(anchor)
@@ -95,7 +96,7 @@ local function showScanTooltip(button)
     GameTooltip:SetOwner(button, "ANCHOR_NONE")
     GameTooltip:ClearLines()
     local pricing = Addon.Pricing
-    local status, remaining = pricing:GetScanStatus()
+    local status, progressOrRemaining = pricing:GetScanStatus()
     local unavailable = scanUnavailableText[status]
     if unavailable then
         local color = status == "unsupported" and RED_FONT_COLOR or WHITE_FONT_COLOR
@@ -104,18 +105,28 @@ local function showScanTooltip(button)
         return
     end
     if status == "scanning" then
-        GameTooltip:AddLine("Do not close the AH while scanning.", WHITE_FONT_COLOR:GetRGB())
+        local message = progressOrRemaining == 0 and "Retrieving auctions..." or format("Scanning... %d%%", progressOrRemaining)
+        GameTooltip:AddLine(message, WHITE_FONT_COLOR:GetRGB())
+        GameTooltip:AddLine("Keep the Auction House open while scanning.", LIGHTGRAY_FONT_COLOR:GetRGB())
     else
-        if status == "cooldown" then
-            local minutes = math.ceil(remaining / 60)
-            local message = format("Next scan available in %d %s", minutes, minutes == 1 and "minute" or "minutes")
-            GameTooltip:AddLine(message, RED_FONT_COLOR:GetRGB())
-            GameTooltip:AddLine("AH scans have a 15-minute account-wide cooldown.", WHITE_FONT_COLOR:GetRGB())
-        else
-            local age = getScanAge()
-            GameTooltip:AddLine(age and formatScanAge(age) or "The AH has never been scanned.", WHITE_FONT_COLOR:GetRGB())
-        end
         local failure = scanFailureText[pricing:GetLastScanFailure()]
+        local age = getScanAge()
+        if status == "cooldown" then
+            if not failure and age and age < 60 then
+                if pricing:HasPrices() then
+                    GameTooltip:AddLine("Scan complete.", GREEN_FONT_COLOR:GetRGB())
+                else
+                    GameTooltip:AddLine("No AH prices met the listing minimum.", RED_FONT_COLOR:GetRGB())
+                end
+            end
+            local minutes = math.ceil(progressOrRemaining / 60)
+            local message = format("Next scan available in %d %s.", minutes, minutes == 1 and "minute" or "minutes")
+            GameTooltip:AddLine(message, RED_FONT_COLOR:GetRGB())
+            GameTooltip:AddLine("Scans have a 15-minute account-wide cooldown.", WHITE_FONT_COLOR:GetRGB())
+        else
+            local message = age and formatScanAge(age, "Last scanned") or "The Auction House has never been scanned."
+            GameTooltip:AddLine(message, WHITE_FONT_COLOR:GetRGB())
+        end
         if failure then GameTooltip:AddLine(failure, WHITE_FONT_COLOR:GetRGB()) end
     end
     if status == "busy" then
@@ -133,10 +144,13 @@ local function showLootHint(owner)
     GameTooltip:SetText("<Click for Session Loot>", GREEN_FONT_COLOR:GetRGB())
     local pricing = Addon.Pricing
     local age = getScanAge()
-    if age then GameTooltip:AddLine(formatScanAge(age), WHITE_FONT_COLOR:GetRGB()) end
+    if age then
+        local prefix = pricing:HasPrices() and "Auction House prices updated" or "Last Auction House scan:"
+        GameTooltip:AddLine(formatScanAge(age, prefix), WHITE_FONT_COLOR:GetRGB())
+    end
     if not pricing:HasListingVerifiedScan() or not age then
         GameTooltip:AddLine("No AH prices were found.", RED_FONT_COLOR:GetRGB())
-        GameTooltip:AddLine("Visit the AH to scan prices.", RED_FONT_COLOR:GetRGB())
+        GameTooltip:AddLine("Visit the Auction House to scan for prices.", RED_FONT_COLOR:GetRGB())
     elseif not pricing:HasPrices() then
         GameTooltip:AddLine("No AH prices met the listing minimum.", RED_FONT_COLOR:GetRGB())
     end
@@ -144,22 +158,22 @@ local function showLootHint(owner)
 end
 
 local function fitHorizontalBackdrop()
-    local scanWidth = scanButton:IsShown() and (scanButton:GetWidth() - 2) or 0
+    local rightOffset = scanButton:IsShown() and scanButton:GetWidth() or 2
+    local stopwatchOverlap = 4
     horizontalBackdrop:ClearAllPoints()
-    horizontalBackdrop:SetPoint("TOPLEFT", panel, "TOPLEFT")
-    horizontalBackdrop:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", scanWidth, 0)
+    horizontalBackdrop:SetPoint("TOPLEFT", panel, "TOPLEFT", -HORIZONTAL_WATCH_GAP - stopwatchOverlap, 1)
+    horizontalBackdrop:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", rightOffset, -1)
 end
 
 function Stopwatch:RefreshPricing()
     if not panel or not panel:IsVisible() then return end
-    local status, progress = Addon.Pricing:GetScanStatus()
+    local status = Addon.Pricing:GetScanStatus()
     local showScan = status ~= "hidden"
     if scanButton:IsShown() ~= showScan then
         scanButton:SetShown(showScan)
         if horizontalBackdrop:IsShown() then fitHorizontalBackdrop() end
     end
     scanButton:SetEnabled(status == "ready")
-    scanButton:SetText(status == "scanning" and progress and format("Scanning... %d%%", progress) or "Scan AH")
 
     if scanButton:IsVisible() and GameTooltip:IsOwned(scanButton) then
         showScanTooltip(scanButton)
@@ -194,7 +208,7 @@ local function addMoneyRowArt(row, sublevel, highlight)
     local middle = row:CreateTexture(nil, "BACKGROUND", nil, sublevel)
     middle:SetTexelSnappingBias(0)
     middle:SetAtlas("_common-coinbox-center")
-    middle:SetBlendMode(highlight and "ADD" or "ALPHAKEY")
+    middle:SetBlendMode(highlight and "ADD" or "BLEND")
     middle:SetPoint("TOPLEFT", left, "TOPRIGHT")
     middle:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT")
     if highlight then
@@ -231,34 +245,33 @@ local function applyLayout()
     local watch = StopwatchFrame
     local horizontal = getLayout() == "horizontal"
     horizontalBackdrop:SetShown(horizontal)
-    scanButton:SetHeight(horizontal and 19 or 22)
+    scanButton:SetHeight(21)
     panel:ClearAllPoints()
     rateRow:ClearAllPoints()
     totalRow:ClearAllPoints()
     scanButton:ClearAllPoints()
 
     if horizontal then
-        -- Overlap the coin-box textures by one pixel to close the seam.
-        local width = HORIZONTAL_RATE_WIDTH + HORIZONTAL_TOTAL_WIDTH - 1
+        local width = HORIZONTAL_RATE_WIDTH + HORIZONTAL_TOTAL_WIDTH + 1
         local bottomOffset = (StopwatchFrameBackgroundLeft:GetHeight() - MONEY_ROW_HEIGHT) / 2
         panel:SetSize(width, MONEY_ROW_HEIGHT)
-        panel:SetPoint("BOTTOMLEFT", watch, "BOTTOMRIGHT", LEGACY_TRIM_OVERHANG - 3, bottomOffset)
+        panel:SetPoint("BOTTOMLEFT", watch, "BOTTOMRIGHT", HORIZONTAL_WATCH_GAP, bottomOffset)
         rateRow:SetWidth(HORIZONTAL_RATE_WIDTH)
         rateRow:SetPoint("LEFT", panel, "LEFT", 0, 0)
         totalRow:SetWidth(HORIZONTAL_TOTAL_WIDTH)
         totalRow:SetPoint("RIGHT", panel, "RIGHT", 0, 0)
-        scanButton:SetWidth(118)
-        scanButton:SetPoint("LEFT", panel, "RIGHT", -2, 1)
+        scanButton:SetWidth(88)
+        scanButton:SetPoint("LEFT", panel, "RIGHT", 0, 1)
         fitHorizontalBackdrop()
     else
         panel:SetHeight(2 * MONEY_ROW_HEIGHT)
-        panel:SetPoint("TOPLEFT", watch, "BOTTOMLEFT", -0.5, 1)
-        panel:SetPoint("TOPRIGHT", watch, "BOTTOMRIGHT", 0.5, 1)
+        panel:SetPoint("TOPLEFT", watch, "BOTTOMLEFT", 1, 1)
+        panel:SetPoint("TOPRIGHT", watch, "BOTTOMRIGHT", 1, 1)
         rateRow:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
         rateRow:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
         totalRow:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -MONEY_ROW_HEIGHT)
         totalRow:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, -MONEY_ROW_HEIGHT)
-        scanButton:SetPoint("TOPLEFT", panel, "BOTTOMLEFT", 0, 1)
+        scanButton:SetPoint("TOPLEFT", panel, "BOTTOMLEFT", -1, 1)
         scanButton:SetPoint("TOPRIGHT", panel, "BOTTOMRIGHT", 0, 1)
     end
 end
@@ -344,26 +357,23 @@ function Stopwatch:Init()
     totalMoney, totalRow = addMoneyRow("Total:", "Button")
     enableLootButton(totalRow)
 
-    horizontalBackdrop = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    horizontalBackdrop = CreateFrame("Frame", nil, panel)
     horizontalBackdrop:SetFrameLevel(math.max(0, watch:GetFrameLevel() - 1))
-    horizontalBackdrop:SetBackdrop({
-        bgFile = "Interface\\FrameGeneral\\UI-Background-Rock",
-        tile = true,
-        tileSize = 96,
-        insets = { left = 2, right = 2, top = 2, bottom = 2 },
-    })
-    horizontalBackdrop.Center:SetDesaturated(true)
-    horizontalBackdrop:SetBackdropColor(0.85, 0.85, 0.85, 1)
+    local background = horizontalBackdrop:CreateTexture(nil, "BACKGROUND")
+    background:SetPoint("TOPLEFT", horizontalBackdrop, "TOPLEFT", 2, 0)
+    background:SetPoint("BOTTOMRIGHT", horizontalBackdrop, "BOTTOMRIGHT")
+    background:SetColorTexture(0, 0, 0, 0.7)
 
     local legacyTrim = horizontalBackdrop:CreateTexture(nil, "BORDER")
     legacyTrim:SetAtlas("Legacy-Progressbar-Frame")
+    legacyTrim:SetVertexColor(1, 0.95, 0.89)
     legacyTrim:SetPoint("TOPLEFT", horizontalBackdrop, "TOPLEFT", -LEGACY_TRIM_OVERHANG, 7)
     legacyTrim:SetPoint("BOTTOMRIGHT", horizontalBackdrop, "BOTTOMRIGHT", LEGACY_TRIM_OVERHANG, -9)
 
     scanButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     scanButton:SetFrameLevel(panel:GetFrameLevel() + 2)
     scanButton:Hide()
-    scanButton:SetText("Scan AH")
+    scanButton:SetText("Scan")
     scanButton:SetMotionScriptsWhileDisabled(true)
     scanButton:SetScript("OnClick", function()
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)

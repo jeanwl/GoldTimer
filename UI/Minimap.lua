@@ -62,7 +62,7 @@ function MinimapButton:Init()
         if self:GetScript("OnUpdate") then return end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText("Gold Timer")
-        GameTooltip:AddLine("Shift-Click: Hide button", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Shift-click to hide this button.", 0.8, 0.8, 0.8)
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", hideTooltip)

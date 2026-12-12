@@ -17,7 +17,7 @@ Built for **WoW Forever**. No other addons are required.
 - Mouseover any item in **Session Loot** and click the **Exclude icon** to remove it from your session and update your totals.
 - Press **Reset** to clear the session data.
 - Right-click the stopwatch to choose the layout mode: **Vertical** (default) or **Horizontal**.
-- For Auction House estimates, open your faction's Auction House and click **Scan AH**. Keep it open until the scan finishes. Full scans are limited to once every 15 minutes per account.
+- For Auction House estimates, open your faction's Auction House and click **Scan**. Full scans are limited to once every 15 minutes per account.
 - Characters from the same ruleset and faction share prices from completed scans.
 - Your loot, elapsed time, and play or pause state are restored when you reload UI or log back in.
 
