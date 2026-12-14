@@ -62,11 +62,6 @@ local function stopUpdates()
     end
 end
 
-local function getScanAge()
-    local lastScan = Addon.Pricing:GetLastScan()
-    if lastScan and lastScan > 0 then return math.max(0, GetServerTime() - lastScan) end
-end
-
 local function formatScanAge(age, prefix)
     if age < 60 then return prefix .. " a few seconds ago." end
 
@@ -110,7 +105,7 @@ local function showScanTooltip(button)
         GameTooltip:AddLine("Keep the Auction House open while scanning.", LIGHTGRAY_FONT_COLOR:GetRGB())
     else
         local failure = scanFailureText[pricing:GetLastScanFailure()]
-        local age = getScanAge()
+        local age = pricing:GetScanAge()
         if status == "cooldown" then
             if not failure and age and age < 60 then
                 if pricing:HasPrices() then
@@ -143,12 +138,14 @@ local function showLootHint(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_NONE")
     GameTooltip:SetText("<Click for Session Loot>", GREEN_FONT_COLOR:GetRGB())
     local pricing = Addon.Pricing
-    local age = getScanAge()
+    local source = pricing:GetPriceSource()
+    local age = pricing:GetScanAge()
     if age then
-        local prefix = pricing:HasPrices() and "Auction House prices updated" or "Last Auction House scan:"
-        GameTooltip:AddLine(formatScanAge(age, prefix), WHITE_FONT_COLOR:GetRGB())
+        GameTooltip:AddLine(formatScanAge(age, "Auction House prices updated"), WHITE_FONT_COLOR:GetRGB())
     end
-    if not pricing:HasListingVerifiedScan() or not age then
+    if source then
+        GameTooltip:AddLine("Price source: " .. source, LIGHTGRAY_FONT_COLOR:GetRGB())
+    elseif not pricing:HasListingVerifiedScan() or not age then
         GameTooltip:AddLine("No AH prices were found.", RED_FONT_COLOR:GetRGB())
         GameTooltip:AddLine("Visit the Auction House to scan for prices.", RED_FONT_COLOR:GetRGB())
     elseif not pricing:HasPrices() then

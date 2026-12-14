@@ -126,33 +126,54 @@ function Loot:Init()
     end)
 end
 
+--@debug@
 function Loot:Simulate()
-    local session = Addon.Session
-    if not session:IsRunning() then
-        print("Gold Timer: Open /gt and start the stopwatch before running /gttest.")
-        return
+    local history = Addon.Session:GetLootHistory()
+    local samples = {
+        { itemID = 10620, quantity = 3 }, -- Thorium Ore
+        { itemID = 12365, quantity = 2 }, -- Dense Stone
+        { itemID = 13463, quantity = 2 }, -- Dreamfoil
+        { itemID = 14047, quantity = 3 }, -- Runecloth
+        { itemID = 13465, quantity = 1 }, -- Mountain Silversage
+        { itemID = 7911,  quantity = 2 }, -- Truesilver Ore
+        { itemID = 13464, quantity = 3 }, -- Golden Sansam
+        { itemID = 10620, quantity = 4 }, -- Thorium Ore
+        { itemID = 12365, quantity = 3 }, -- Dense Stone
+        { itemID = 12363, quantity = 1 }, -- Arcane Crystal
+        { itemID = 13466, quantity = 2 }, -- Plaguebloom
+        { itemID = 14047, quantity = 2 }, -- Runecloth
+        { itemID = 13463, quantity = 3 }, -- Dreamfoil
+        { itemID = 13465, quantity = 2 }, -- Mountain Silversage
+        { itemID = 10620, quantity = 2 }, -- Thorium Ore
+        { itemID = 12800, quantity = 1 }, -- Azerothian Diamond
+    }
+
+    -- Load links first so every simulated chat message arrives before we pause.
+    local function playSamples()
+        if Addon.Session:GetLootHistory() ~= history then return end
+        local elapsed = 15 * 60 + 32
+        Addon.Stopwatch:RestoreSession({
+            elapsed = elapsed, stopwatchElapsed = elapsed, playing = true, loot = history,
+        })
+        Addon.Stopwatch:Open()
+        local onEvent = events:GetScript("OnEvent")
+        onEvent(events, "CHAT_MSG_MONEY", format(YOU_LOOT_MONEY, C_CurrencyInfo.GetCoinText(12500)))
+        for _, sample in ipairs(samples) do
+            local message = sample.quantity > 1 and format(LOOT_ITEM_SELF_MULTIPLE, sample.link, sample.quantity)
+                or format(LOOT_ITEM_SELF, sample.link)
+            onEvent(events, "CHAT_MSG_LOOT", message)
+        end
+        Stopwatch_Pause()
     end
 
-    local history = session:GetLootHistory()
-    local onEvent = events:GetScript("OnEvent")
-    onEvent(events, "CHAT_MSG_MONEY", format(YOU_LOOT_MONEY, C_CurrencyInfo.GetCoinText(12500)))
-
-    local samples = {
-        { itemID = 7073, quantity = 3 }, -- Broken Fang (Poor)
-        { itemID = 8838, quantity = 5 }, -- Sungrass (Common)
-        { itemID = 11287, quantity = 1 }, -- Lesser Magic Wand (Uncommon)
-        { itemID = 9492, quantity = 1 }, -- Electromagnetic Gigaflux Reactivator (Rare)
-    }
+    local pending = #samples
     for _, sample in ipairs(samples) do
         local item = Item:CreateFromItemID(sample.itemID)
-        local quantity = sample.quantity
         item:ContinueOnItemLoad(function()
-            if not session:IsRunning() or session:GetLootHistory() ~= history then return end
-
-            local link = item:GetItemLink()
-            local message = quantity > 1 and format(LOOT_ITEM_SELF_MULTIPLE, link, quantity)
-                or format(LOOT_ITEM_SELF, link)
-            onEvent(events, "CHAT_MSG_LOOT", message)
+            sample.link = item:GetItemLink()
+            pending = pending - 1
+            if pending == 0 then playSamples() end
         end)
     end
 end
+--@end-debug@

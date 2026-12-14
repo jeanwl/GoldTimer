@@ -1,35 +1,36 @@
 # Gold Timer
 
-Gold Timer is a World of Warcraft addon. It tracks your gold per hour while preserving the look and feel of the default UI, reusing the native stopwatch and loot window.
+Gold Timer adds **estimated gold per hour** and **total loot value** to the built-in stopwatch in **WoW Forever**.
 
-Built for **WoW Forever**. No other addons are required.
+Gold Timer includes its own Auction House scanner and requires no third-party addons. If **Auctionator** is detected, Gold Timer automatically uses its prices and disables its own scanner.
 
-## Installation
+[Install from CurseForge](https://www.curseforge.com/wow/addons/gold-timer/)
 
-[Install Gold Timer from CurseForge](https://www.curseforge.com/wow/addons/gold-timer/)
+## Open Gold Timer
 
-## How to use
+- Click Gold Timer's minimap button.
+- Select Gold Timer from the Addon Compartment (near the minimap).
+- Type **/gt**.
 
-- Use the minimap button, Addon Compartment or `/gt` to open Gold Timer. Shift-click hides the minimap button. Type `/gt minimap` to bring it back.
-- For an action bar shortcut, create a macro named `gt` with `/gt` as its only line. To give it the same pocket-watch icon as the minimap button, paste `/run EditMacro("gt", nil, 134376)` into chat.
-- Press **Play** on the stopwatch to start tracking your gold and loot.
-- Click the **Total** row to open **Session Loot**. Use **Combine and sort** to group identical items and sort by value.
-- Mouseover any item in **Session Loot** and click the **Exclude icon** to remove it from your session and update your totals.
-- Press **Reset** to clear the session data.
-- Right-click the stopwatch to choose the layout mode: **Vertical** (default) or **Horizontal**.
-- For Auction House estimates, open your faction's Auction House and click **Scan**. Full scans are limited to once every 15 minutes per account.
-- Characters from the same ruleset and faction share prices from completed scans.
-- Your loot, elapsed time, and play or pause state are restored when you reload UI or log back in.
+## Track a session
 
-## How loot is valued
+Press **Play** to track looted items and coins. Your session survives reloads and logouts. **Reset** clears it.
 
-Items are valued at their vendor sell price or estimated Auction House value (after the 5% cut), whichever is higher.
+Click **Total** to review **Session Loot**. **Combine and sort** groups identical items and puts the most valuable stacks first. Hover over a row and click **Exclude** to remove it from your totals.
 
-Gold Timer only considers an item's Auction House value if it finds at least five buyout listings. It uses the second-lowest buyout price.
+## Loot prices
 
-## Upcoming features
+Gold Timer uses the vendor price unless an item is worth more at auction after the 5% cut. Hover over **Total** to check the price source.
 
-- **Optional third-party pricing** — read Auction House prices from supported addons when detected. Gold Timer's own scanner will remain available.
-- **Localization** — translate Gold Timer's interface and messages.
-- **Undo Exclusions** — restore excluded loot, so you can check how excluding an item changes your gold per hour, then add it back.
-- **Disenchant valuation** — add a Use Disenchant Value checkbox to a right-click menu on the Session Loot header.
+To run Gold Timer's scanner, visit your faction's Auction House and click **Scan**. You can scan once every 15 minutes per account. Characters on the same ruleset and faction share prices.
+
+Gold Timer's scanner requires five or more buyout listings. It uses the second-lowest price.
+
+## Display
+
+- Right-click the stopwatch to switch between **Vertical** and **Horizontal** layouts.
+- Shift-click the minimap button to hide it. Type **/gt minimap** to restore it.
+
+## Planned features
+
+Localization and disenchant value estimates.

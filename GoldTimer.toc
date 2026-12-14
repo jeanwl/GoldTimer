@@ -1,7 +1,12 @@
 ## Interface: 16001
 ## Title: Gold Timer
-## Version: 1.2.1
+## Notes: Gold per hour and loot tracking, built into the Default UI
+## Category: Economy
+## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
+## Author: Twikax
+## Version: 1.3.0
 ## Dependencies: Blizzard_TimeManager, Blizzard_UIPanels_Game
+## OptionalDeps: Auctionator
 ## SavedVariables: GoldTimerMarketScans
 ## SavedVariablesPerCharacter: GoldTimerDB
 

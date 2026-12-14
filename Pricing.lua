@@ -1,4 +1,4 @@
-local _, Addon = ...
+local addonName, Addon = ...
 
 local Pricing = {}
 Addon.Pricing = Pricing
@@ -13,6 +13,7 @@ local MIN_LISTINGS = 5
 local EMPTY_SCAN = {}
 
 local marketScans, marketKey
+local auctionator
 local scan = EMPTY_SCAN
 local isAuctionHouseOpen = false
 local isAuctioneerIdentified = false
@@ -29,13 +30,19 @@ function Pricing:HasPrices()
     return self:HasListingVerifiedScan() and next(scan.prices) ~= nil
 end
 
-function Pricing:GetMarketPrice(itemID)
+function Pricing:GetPriceSource()
+    if auctionator then return "Auctionator" end
+end
+
+function Pricing:GetMarketPrice(itemID, itemLink)
+    if auctionator then
+        return auctionator.GetAuctionPriceByItemLink(addonName, itemLink)
+    end
     if not self:HasListingVerifiedScan() then return end
     return scan.prices[itemID]
 end
 
 function Pricing:GetLootValue(itemID, itemLink, quantity)
-    local marketCopper = self:GetMarketPrice(itemID)
     local name, _, quality, _, _, _, _, _, _, _, vendorCopper, classID, _, bindType = C_Item.GetItemInfo(itemLink)
     if not name then return end
 
@@ -44,8 +51,9 @@ function Pricing:GetLootValue(itemID, itemLink, quantity)
     end
 
     local vendorValue = (vendorCopper or 0) * quantity
-    if marketCopper and (bindType == Enum.ItemBind.None
-        or bindType == Enum.ItemBind.OnEquip or bindType == Enum.ItemBind.OnUse) then
+    if bindType == Enum.ItemBind.None or bindType == Enum.ItemBind.OnEquip or bindType == Enum.ItemBind.OnUse then
+        local marketCopper = self:GetMarketPrice(itemID, itemLink)
+        if not marketCopper then return vendorValue, quality end
         local auctionValue = math.floor(marketCopper * quantity * AUCTION_PAYOUT_PERCENT / 100 + 0.5)
         if auctionValue > vendorValue then
             return auctionValue, quality
@@ -54,8 +62,16 @@ function Pricing:GetLootValue(itemID, itemLink, quantity)
     return vendorValue, quality
 end
 
-function Pricing:GetLastScan()
-    return scan.lastScan
+function Pricing:GetScanAge()
+    if auctionator then
+        -- Auctionator saves the start time of each scan type using time().
+        local state = Auctionator.SavedState
+        if not state then return end
+        local started = math.max(state.TimeOfLastReplicateScan or 0, state.TimeOfLastBrowseScan or 0)
+        if started > 0 then return math.max(0, time() - started) end
+    elseif scan.lastScan and scan.lastScan > 0 then
+        return math.max(0, GetServerTime() - scan.lastScan)
+    end
 end
 
 function Pricing:GetLastScanFailure()
@@ -72,7 +88,7 @@ local function getCooldown()
 end
 
 function Pricing:GetScanStatus()
-    if not isAuctionHouseOpen then return "hidden" end
+    if auctionator or not isAuctionHouseOpen then return "hidden" end
     if isNeutralAuctionHouse then return "unsupported" end
     if not isAuctioneerIdentified or not marketKey then return "unidentified" end
     if scanTimeout then
@@ -92,7 +108,7 @@ local function scheduleCooldownRefresh()
         cooldownTimer:Cancel()
         cooldownTimer = nil
     end
-    if not isAuctionHouseOpen then return end
+    if auctionator or not isAuctionHouseOpen then return end
 
     local remaining = getCooldown()
     if remaining > 0 then
@@ -105,7 +121,7 @@ local function scheduleCooldownRefresh()
     end
 end
 
-local function selectMarket(house)
+local function selectMarket(house, initialLogin)
     local ruleset = C_GameRules.GetCurrentGameModeRecordID()
     marketKey = nil
     if house and ruleset and ruleset > 0 then
@@ -113,7 +129,7 @@ local function selectMarket(house)
     end
 
     local selected = marketKey and marketScans[marketKey] or EMPTY_SCAN
-    if scan ~= selected then
+    if initialLogin or scan ~= selected then
         scan = selected
         Addon.Session:RepriceLoot()
     end
@@ -263,37 +279,37 @@ end
 
 function Pricing:Init(shared)
     marketScans = shared
-    -- Migrate legacy account-wide Auction House data. This cleanup can be dropped
-    -- once upgrades from versions that used the old database structure are no longer supported.
-    local previousScan = marketScans.lastAccountScan
-    if previousScan then
-        marketScans.lastScanRequestedAt = marketScans.lastScanRequestedAt or previousScan.requestedAt
-        marketScans.lastAccountScan = nil
-    end
-    for key, cachedScan in pairs(marketScans) do
-        if key:match(":Neutral$") then
-            marketScans[key] = nil
-        elseif key ~= "lastScanRequestedAt" then
-            cachedScan.requestedAt = nil
-            cachedScan.lastScannerGUID = nil
-            cachedScan.lastScannerName = nil
-        end
-    end
+
     local events = CreateFrame("Frame")
     events:RegisterEvent("PLAYER_LOGIN")
     events:RegisterEvent("AUCTION_HOUSE_SHOW")
     events:RegisterEvent("AUCTION_HOUSE_CLOSED")
-    events:RegisterEvent("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
-    events:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")
     events:SetScript("OnEvent", function(frame, event)
         if event == "PLAYER_LOGIN" then
             frame:UnregisterEvent(event)
-            selectMarket(UnitFactionGroup("player"))
+            -- Auctionator initializes its price database at PLAYER_LOGIN.
+            local api = Auctionator and Auctionator.API and Auctionator.API.v1
+            if api and api.GetAuctionPriceByItemLink then
+                auctionator = api
+                if api.RegisterForDBUpdate then
+                    api.RegisterForDBUpdate(addonName, function()
+                        Addon.Session:RepriceLoot()
+                        Addon:OnPricesUpdated()
+                    end)
+                end
+                Addon.Session:RepriceLoot()
+            else
+                frame:RegisterEvent("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
+                frame:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")
+                selectMarket(UnitFactionGroup("player"), true)
+            end
         elseif event == "AUCTION_HOUSE_SHOW" then
-            isAuctioneerIdentified = UnitExists("npc")
-            local house = isAuctioneerIdentified and UnitFactionGroup("npc")
-            isNeutralAuctionHouse = isAuctioneerIdentified and house ~= "Alliance" and house ~= "Horde"
-            selectMarket(not isNeutralAuctionHouse and house or UnitFactionGroup("player"))
+            if not auctionator then
+                isAuctioneerIdentified = UnitExists("npc")
+                local house = isAuctioneerIdentified and UnitFactionGroup("npc")
+                isNeutralAuctionHouse = isAuctioneerIdentified and house ~= "Alliance" and house ~= "Horde"
+                selectMarket(not isNeutralAuctionHouse and house or UnitFactionGroup("player"))
+            end
             isAuctionHouseOpen = true
             scheduleCooldownRefresh()
             Addon:OnAuctionHouseVisibilityChanged()
