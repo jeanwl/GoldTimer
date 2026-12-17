@@ -57,13 +57,14 @@ function Loot:LoadUncachedItems()
     end
 end
 
-local function trackItem(message, itemFormats)
+local function trackItem(message, itemFormats, startTimer)
     local link, count = matchMessage(message, itemFormats)
     if not link then return end
     local itemID = tonumber(link:match("|Hitem:(%d+)"))
     local quantity = tonumber(count) or 1
     if not itemID or quantity <= 0 then return end
 
+    if startTimer then Stopwatch_Play() end
     local session, pricing = Addon.Session, Addon.Pricing
     local valueCopper, quality = pricing:GetLootValue(itemID, link, quantity)
     local entry = session:AddLoot(itemID, link, quantity, valueCopper or 0, quality)
@@ -116,12 +117,18 @@ function Loot:Init()
     events:RegisterEvent("CHAT_MSG_LOOT")
     events:RegisterEvent("CHAT_MSG_MONEY")
     events:SetScript("OnEvent", function(_, event, message)
-        if not Addon.Session:IsRunning() or issecretvalue(message) then return end
+        local startTimer = not Addon.Session:IsRunning()
+        if startTimer and not Addon.Stopwatch:CanStartOnLoot() then return end
+        if issecretvalue(message) then return end
         if event == "CHAT_MSG_LOOT" then
-            trackItem(message, itemFormats)
+            trackItem(message, itemFormats, startTimer)
         else
             local amount = matchMessage(message, moneyFormats)
-            if amount then Addon.Session:AddMoney(readMoney(amount, coinFormats)) end
+            local copper = amount and readMoney(amount, coinFormats)
+            if copper and copper > 0 then
+                if startTimer then Stopwatch_Play() end
+                Addon.Session:AddMoney(copper)
+            end
         end
     end)
 end

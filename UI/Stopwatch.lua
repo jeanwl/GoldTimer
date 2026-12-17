@@ -10,19 +10,43 @@ local HORIZONTAL_WATCH_GAP = 3
 local LEGACY_TRIM_OVERHANG = 8
 local DAY = 24 * 60 * 60
 local panel, horizontalBackdrop, rateMoney, totalMoney, rateRow, totalRow, scanButton
-local isTrackingEnabled = false
+local pausedTimer
+local lastTimer, lastRead
 local displayTicker
 
 local function readTimer()
-    return StopwatchTicker.timer
+    -- Blizzard replaces the count-up time before the countdown hook runs.
+    if StopwatchTicker.reverse then
+        if Addon.Session:IsRunning() then return lastTimer + (GetTime() - lastRead) end
+        return lastTimer
+    end
+    lastTimer, lastRead = StopwatchTicker.timer, GetTime()
+    return lastTimer
+end
+
+local function restorePausedTimer()
+    Stopwatch_Pause()
+    StopwatchTicker.timer = pausedTimer
+    pausedTimer = nil
+    StopwatchTicker.reverse = false
+    StopwatchTicker_Update()
 end
 
 local function syncPlaying()
-    if isTrackingEnabled and Stopwatch_IsPlaying() and not StopwatchTicker.reverse then
+    if not panel:IsShown() then return end
+    if Stopwatch_IsPlaying() and not StopwatchTicker.reverse then
         Addon.Session:Start(readTimer)
     else
         Addon.Session:Pause()
+        readTimer()
     end
+end
+
+local function closeGoldTimer()
+    pausedTimer = readTimer()
+    panel:Hide()
+    Addon.Session:Pause()
+    if not StopwatchTicker.reverse then Stopwatch_Clear() end
 end
 
 local function updateGold()
@@ -136,7 +160,7 @@ local function showLootHint(owner)
     if age then
         GameTooltip:AddLine(formatScanAge(age, "Auction House prices updated"), WHITE_FONT_COLOR:GetRGB())
     else
-        GameTooltip:AddLine("Visit the Auction House to scan for prices.", RED_FONT_COLOR:GetRGB())
+        GameTooltip:AddLine("Visit the Auction House to scan for prices.", WHITE_FONT_COLOR:GetRGB())
     end
     showTooltipBelow(owner)
 end
@@ -282,11 +306,18 @@ local function openLayoutMenu(owner, button)
     if button ~= "RightButton" or not panel:IsVisible() or not owner:IsMouseOver() then return end
     hideOwnedTooltip(owner)
     MenuUtil.CreateContextMenu(panel, function(_, root)
+        root:CreateTitle("Timer:")
+        root:CreateCheckbox("Start on loot", function()
+            return GoldTimerDB.startOnLoot == true
+        end, function()
+            GoldTimerDB.startOnLoot = not GoldTimerDB.startOnLoot
+        end)
+        root:CreateDivider()
+        Addon:AddPriceOptions(root)
+        root:CreateDivider()
         root:CreateTitle("Layout:")
         root:CreateRadio("Vertical", isLayoutSelected, setLayout, "vertical")
         root:CreateRadio("Horizontal", isLayoutSelected, setLayout, "horizontal")
-        root:CreateDivider()
-        Addon:AddPriceOptions(root)
     end)
 end
 
@@ -420,23 +451,19 @@ function Stopwatch:Init()
         stopUpdates()
     end)
     watch:HookScript("OnHide", function(self)
-        if not self:IsShown() then panel:Hide() end
+        if self:IsShown() or not panel:IsShown() then return end
+        closeGoldTimer()
     end)
 
     hooksecurefunc("Stopwatch_Play", syncPlaying)
     hooksecurefunc("Stopwatch_Pause", syncPlaying)
     hooksecurefunc("Stopwatch_Clear", function()
-        if not isTrackingEnabled then return end
-        isTrackingEnabled = panel:IsShown()
+        if not panel:IsShown() then return end
+        lastTimer = 0
         Addon.Session:Reset()
     end)
-    hooksecurefunc("Stopwatch_StartCountdown", function(hours, minutes, seconds)
-        -- Starting a countdown overwrites the native count-up clock.
-        local duration = (hours or 0) * 3600 + (minutes or 0) * 60 + (seconds or 0)
-        if isTrackingEnabled and duration ~= 0 then
-            Addon.Session:Reset()
-            syncPlaying()
-        end
+    hooksecurefunc("Stopwatch_StartCountdown", function()
+        if panel:IsShown() and StopwatchTicker.reverse then closeGoldTimer() end
     end)
 end
 
@@ -444,34 +471,34 @@ function Stopwatch:IsShown()
     return StopwatchFrame:IsShown() and panel:IsShown()
 end
 
+function Stopwatch:CanStartOnLoot()
+    return GoldTimerDB.startOnLoot and self:IsShown() and not StopwatchTicker.reverse
+end
+
 function Stopwatch:GetGoldPanel()
     return panel
 end
 
 function Stopwatch:SaveSession()
-    if not isTrackingEnabled or StopwatchTicker.reverse then return end
-
     local snapshot = Addon.Session:GetSnapshot()
-    if snapshot then snapshot.stopwatchElapsed = readTimer() end
+    if snapshot then snapshot.stopwatchElapsed = pausedTimer or readTimer() end
     return snapshot
 end
 
-function Stopwatch:RestoreSession(snapshot)
-    Stopwatch_Pause()
-    StopwatchTicker.timer = snapshot.stopwatchElapsed
-    StopwatchTicker.reverse = false
-    StopwatchTicker_Update()
-
+function Stopwatch:RestoreSession(snapshot, closed)
     Addon.Session:Restore(snapshot)
-    isTrackingEnabled = true
+    pausedTimer = snapshot.stopwatchElapsed
+    if closed or StopwatchTicker.reverse then return end
+    restorePausedTimer()
     if snapshot.playing then Stopwatch_Play() end
 end
 
 function Stopwatch:Open()
-    isTrackingEnabled = true
-    syncPlaying()
+    if StopwatchTicker.reverse then return end
+    if pausedTimer then restorePausedTimer() end
     StopwatchFrame:Show()
     panel:Show()
+    syncPlaying()
 end
 
 function Stopwatch:Close()

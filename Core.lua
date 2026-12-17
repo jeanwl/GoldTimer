@@ -69,7 +69,7 @@ loader:SetScript("OnEvent", function(self, event, loadedName)
     --@end-debug@
 
     if GoldTimerDB.session then
-        Addon.Stopwatch:RestoreSession(GoldTimerDB.session)
+        Addon.Stopwatch:RestoreSession(GoldTimerDB.session, not GoldTimerDB.stopwatchOpen)
         GoldTimerDB.session = nil
         Addon.Loot:LoadUncachedItems()
     end

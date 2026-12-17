@@ -14,7 +14,9 @@ Gold Timer includes its own Auction House scanner and requires no third-party ad
 
 ## Track a session
 
-Press **Play** to track looted items and coins. Your session survives reloads and logouts. **Reset** clears it.
+Press **Play** to track looted items and coins. Your session survives reloads and logouts. **Reset** clears it. Closing Gold Timer pauses tracking and keeps your elapsed time and loot.
+
+**Start on loot** is off by default. Right-click the stopwatch and check **Start on loot** to start or resume automatically when you loot an item or coins.
 
 Click **Total** to review **Session Loot**. **Combine and sort** groups identical items and puts the most valuable stacks first. Hover over a row and click **Exclude** to remove it from your totals.
 
