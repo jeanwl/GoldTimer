@@ -10,35 +10,25 @@ local SCAN_BATCH_SIZE = 500
 local SCAN_RETRY_DELAY = 0.2
 local AUCTION_PAYOUT_PERCENT = 95
 local MIN_LISTINGS = 5
-local EMPTY_SCAN = {}
+local EMPTY_SCAN = { prices = {} }
 
 local marketScans, marketKey
 local auctionator
 local scan = EMPTY_SCAN
 local isAuctionHouseOpen = false
-local isAuctioneerIdentified = false
-local isNeutralAuctionHouse = false
-local scanTimeout, cooldownTimer
-local scanResults, scanInterrupted
-local request, lastScanFailure, failureMarket
+local isFactionHouse = false
+local cooldownTimer
+local scanResults, request
 
-function Pricing:HasListingVerifiedScan()
-    return scan.priceMinListings == MIN_LISTINGS
-end
-
-function Pricing:HasPrices()
-    return self:HasListingVerifiedScan() and next(scan.prices) ~= nil
-end
-
-function Pricing:GetPriceSource()
-    if auctionator then return "Auctionator" end
+function Pricing:HasAuctionator()
+    return auctionator ~= nil
 end
 
 function Pricing:GetMarketPrice(itemID, itemLink)
+    if GoldTimerDB.vendorOnly then return end
     if auctionator then
         return auctionator.GetAuctionPriceByItemLink(addonName, itemLink)
     end
-    if not self:HasListingVerifiedScan() then return end
     return scan.prices[itemID]
 end
 
@@ -63,19 +53,9 @@ function Pricing:GetLootValue(itemID, itemLink, quantity)
 end
 
 function Pricing:GetScanAge()
-    if auctionator then
-        -- Auctionator saves the start time of each scan type using time().
-        local state = Auctionator.SavedState
-        if not state then return end
-        local started = math.max(state.TimeOfLastReplicateScan or 0, state.TimeOfLastBrowseScan or 0)
-        if started > 0 then return math.max(0, time() - started) end
-    elseif scan.lastScan and scan.lastScan > 0 then
+    if scan.lastScan and scan.lastScan > 0 then
         return math.max(0, GetServerTime() - scan.lastScan)
     end
-end
-
-function Pricing:GetLastScanFailure()
-    if failureMarket == marketKey then return lastScanFailure end
 end
 
 function Pricing:IsAuctionHouseOpen()
@@ -87,14 +67,15 @@ local function getCooldown()
     return lastRequest and math.max(0, lastRequest + SCAN_COOLDOWN - GetServerTime()) or 0
 end
 
+local function canShowScanner()
+    return isAuctionHouseOpen and isFactionHouse and marketKey ~= nil
+end
+
 function Pricing:GetScanStatus()
-    if auctionator or not isAuctionHouseOpen then return "hidden" end
-    if isNeutralAuctionHouse then return "unsupported" end
-    if not isAuctioneerIdentified or not marketKey then return "unidentified" end
-    if scanTimeout then
-        if scanInterrupted then return "busy" end
-        local progress = scanResults and scanResults.count > 0
-            and math.floor(scanResults.processed * 100 / scanResults.count) or 0
+    if not canShowScanner() then return "hidden" end
+    if request then
+        if not scanResults then return "retrieving", request.received or 0 end
+        local progress = scanResults.count > 0 and math.floor(scanResults.processed * 100 / scanResults.count) or 0
         return "scanning", progress
     end
     local remaining = getCooldown()
@@ -108,17 +89,26 @@ local function scheduleCooldownRefresh()
         cooldownTimer:Cancel()
         cooldownTimer = nil
     end
-    if auctionator or not isAuctionHouseOpen then return end
+    if not canShowScanner() then return end
 
     local remaining = getCooldown()
     if remaining > 0 then
-        local nextMinute = remaining - (math.ceil(remaining / 60) - 1) * 60
-        cooldownTimer = C_Timer.NewTimer(nextMinute, function()
+        -- The countdown starts at the request, while scan age starts at completion.
+        local delay = (remaining - 1) % 60 + 1
+        local age = Pricing:GetScanAge()
+        if age then delay = math.min(delay, 60 - age % 60) end
+        cooldownTimer = C_Timer.NewTimer(delay, function()
             cooldownTimer = nil
             scheduleCooldownRefresh()
             Addon:OnPricesUpdated()
         end)
     end
+end
+
+function Pricing:ToggleAuctionPrices()
+    GoldTimerDB.vendorOnly = not GoldTimerDB.vendorOnly
+    Addon.Session:RepriceLoot()
+    Addon:OnPricesUpdated()
 end
 
 local function selectMarket(house, initialLogin)
@@ -128,43 +118,48 @@ local function selectMarket(house, initialLogin)
         marketKey = format("%d:%s", ruleset, house)
     end
 
-    local selected = marketKey and marketScans[marketKey] or EMPTY_SCAN
+    -- Ignore empty scans and older caches built with a different listing minimum.
+    local selected = marketKey and marketScans[marketKey]
+    if not selected or selected.priceMinListings ~= MIN_LISTINGS or not next(selected.prices) then
+        selected = EMPTY_SCAN
+    end
     if initialLogin or scan ~= selected then
         scan = selected
         Addon.Session:RepriceLoot()
     end
 end
 
-local function finishScan(failure)
-    scanTimeout:Cancel()
-    scanTimeout = nil
-    scanResults = nil
-    lastScanFailure = failure
-    failureMarket = request.market
-    request = nil
+-- Listings can arrive before the replication event. Ignore a previous scan's unchanged list.
+local function checkForListings()
+    local count = AH.GetNumReplicateItems()
+    if count == request.lastCount then return end
+    if count > 0 and not request.received then
+        marketScans.lastScanRequestedAt = request.requestedAt
+    end
+    request.lastCount = count
+    request.received = count > 0 and count or nil
     Addon:OnPricesUpdated()
 end
 
-local function onScanTimeout()
-    if scanInterrupted then
-        finishScan("closed")
-    elseif scanResults and #scanResults.pending > 0 then
-        finishScan("missingListings")
-    else
-        finishScan("timeout")
-    end
+local function finishScan()
+    request.timeout:Cancel()
+    if request.ticker then request.ticker:Cancel() end
+    scanResults = nil
+    request = nil
+    scheduleCooldownRefresh()
+    Addon:OnPricesUpdated()
 end
 
 function Pricing:Scan()
     if self:GetScanStatus() ~= "ready" then return end
 
-    scanInterrupted = false
-    lastScanFailure = nil
     request = {
         requestedAt = GetServerTime(),
         market = marketKey,
+        lastCount = AH.GetNumReplicateItems(),
+        ticker = C_Timer.NewTicker(1, checkForListings),
+        timeout = C_Timer.NewTimer(SCAN_TIMEOUT, finishScan),
     }
-    scanTimeout = C_Timer.NewTimer(SCAN_TIMEOUT, onScanTimeout)
     Addon:OnPricesUpdated()
     AH.ReplicateItems()
 end
@@ -172,7 +167,7 @@ end
 local function newScanResults(count)
     return {
         count = count, index = 0, processed = 0, prices = {}, secondPrices = {}, listingCounts = {},
-        pending = {}, retryIndex = 1, retryCount = 0,
+        pending = {},
     }
 end
 
@@ -201,62 +196,45 @@ end
 local function collectPrices(results)
     if scanResults ~= results then return end
     local count = AH.GetNumReplicateItems()
-    if count ~= results.count then
+    local countChanged = count ~= results.count
+    if countChanged then
         -- Indices may now refer to different listings. Read the latest list from scratch.
-        local replacement = newScanResults(count)
-        scanResults = replacement
+        results = newScanResults(count)
+        scanResults = results
         Addon:OnPricesUpdated()
-        C_Timer.After(SCAN_RETRY_DELAY, function() collectPrices(replacement) end)
-        return
     end
-    if count == 0 then
+    if countChanged or count == 0 then
         C_Timer.After(SCAN_RETRY_DELAY, function() collectPrices(results) end)
         return
     end
 
+    -- The first pass reads every index. Later passes read only unresolved indices.
     local previousProcessed = results.processed
-    local pending = results.pending
-    local delay = 0
-    if results.index < count then
-        local batchEnd = math.min(results.index + SCAN_BATCH_SIZE, count)
-        for index = results.index, batchEnd - 1 do
-            if collectListing(results, index) then
-                results.processed = results.processed + 1
-            else
-                pending[#pending + 1] = index
-            end
-        end
-        results.index = batchEnd
-        if batchEnd == count then delay = SCAN_RETRY_DELAY end
-    else
-        local batchEnd = math.min(results.retryIndex + SCAN_BATCH_SIZE - 1, #pending)
-        for slot = results.retryIndex, batchEnd do
-            local index = pending[slot]
-            if collectListing(results, index) then
-                results.processed = results.processed + 1
-            else
-                -- Compact unresolved listings for the next pass.
-                results.retryCount = results.retryCount + 1
-                pending[results.retryCount] = index
-            end
-        end
-        results.retryIndex = batchEnd + 1
-        if batchEnd == #pending then
-            for slot = #pending, results.retryCount + 1, -1 do pending[slot] = nil end
-            results.retryIndex, results.retryCount = 1, 0
-            delay = SCAN_RETRY_DELAY
+    local retry = results.retry
+    local limit = retry and #retry or count
+    local batchEnd = math.min(results.index + SCAN_BATCH_SIZE, limit)
+    for index = results.index, batchEnd - 1 do
+        local listing = retry and retry[index + 1] or index
+        if collectListing(results, listing) then
+            results.processed = results.processed + 1
+        else
+            results.pending[#results.pending + 1] = listing
         end
     end
     if results.processed < count then
+        local delay = 0
+        results.index = batchEnd
+        if batchEnd == limit then
+            results.index = 0
+            results.retry = results.pending
+            results.pending = {}
+            delay = SCAN_RETRY_DELAY
+        end
         if results.processed ~= previousProcessed then Addon:OnPricesUpdated() end
         C_Timer.After(delay, function() collectPrices(results) end)
         return
     end
 
-    if not next(results.prices) then
-        finishScan("noBuyouts")
-        return
-    end
     for itemID, lowest in pairs(results.prices) do
         if results.listingCounts[itemID] >= MIN_LISTINGS then
             results.prices[itemID] = results.secondPrices[itemID] or lowest
@@ -264,6 +242,9 @@ local function collectPrices(results)
             results.prices[itemID] = nil
         end
     end
+    -- An empty result must not replace the last usable scan.
+    if not next(results.prices) then return finishScan() end
+
     local completedScan = {
         prices = results.prices,
         priceMinListings = MIN_LISTINGS,
@@ -272,7 +253,7 @@ local function collectPrices(results)
     marketScans[request.market] = completedScan
     if marketKey == request.market then
         scan = completedScan
-        Addon.Session:RepriceLoot()
+        if not GoldTimerDB.vendorOnly then Addon.Session:RepriceLoot() end
     end
     finishScan()
 end
@@ -293,6 +274,7 @@ function Pricing:Init(shared)
                 auctionator = api
                 if api.RegisterForDBUpdate then
                     api.RegisterForDBUpdate(addonName, function()
+                        if GoldTimerDB.vendorOnly then return end
                         Addon.Session:RepriceLoot()
                         Addon:OnPricesUpdated()
                     end)
@@ -305,37 +287,27 @@ function Pricing:Init(shared)
             end
         elseif event == "AUCTION_HOUSE_SHOW" then
             if not auctionator then
-                isAuctioneerIdentified = UnitExists("npc")
-                local house = isAuctioneerIdentified and UnitFactionGroup("npc")
-                isNeutralAuctionHouse = isAuctioneerIdentified and house ~= "Alliance" and house ~= "Horde"
-                selectMarket(not isNeutralAuctionHouse and house or UnitFactionGroup("player"))
+                local house = UnitExists("npc") and UnitFactionGroup("npc")
+                isFactionHouse = house == "Alliance" or house == "Horde"
+                selectMarket(isFactionHouse and house or UnitFactionGroup("player"))
             end
             isAuctionHouseOpen = true
             scheduleCooldownRefresh()
             Addon:OnAuctionHouseVisibilityChanged()
         elseif event == "AUCTION_HOUSE_CLOSED" then
             isAuctionHouseOpen = false
-            scheduleCooldownRefresh()
             Addon:OnAuctionHouseVisibilityChanged()
-            if scanTimeout then
-                -- Leave the request pending until timeout so a late result can't
-                -- be mistaken for a fresh scan after reopening the Auction House.
-                scanInterrupted = true
-                scanResults = nil
+            if request then
+                if request.ticker then checkForListings() end
+                return finishScan()
             end
+            scheduleCooldownRefresh()
         elseif event == "REPLICATE_ITEM_LIST_UPDATE" then
-            if not scanTimeout then return end
-            if request.requestedAt then
-                marketScans.lastScanRequestedAt = request.requestedAt
-                request.requestedAt = nil
-                scheduleCooldownRefresh()
-            end
-            if scanInterrupted then
-                finishScan("closed")
-                return
-            end
             -- The same list can fire another event as item details arrive.
-            if scanResults then return end
+            if not request or scanResults then return end
+            request.ticker:Cancel()
+            request.ticker = nil
+            marketScans.lastScanRequestedAt = request.requestedAt
             local results = newScanResults(AH.GetNumReplicateItems())
             scanResults = results
             collectPrices(results)

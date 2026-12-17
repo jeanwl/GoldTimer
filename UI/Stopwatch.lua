@@ -9,16 +9,6 @@ local HORIZONTAL_TOTAL_WIDTH = 114
 local HORIZONTAL_WATCH_GAP = 3
 local LEGACY_TRIM_OVERHANG = 8
 local DAY = 24 * 60 * 60
-local scanUnavailableText = {
-    unsupported = "Gold Timer does not support Neutral AH.",
-    unidentified = "Gold Timer could not identify this Auction House.",
-}
-local scanFailureText = {
-    closed = "The Auction House closed before the scan finished.",
-    missingListings = "Some auction listings did not load before the scan timed out.",
-    timeout = "The Auction House didn't return scan results.",
-    noBuyouts = "The scan found no listings with buyout prices.",
-}
 local panel, horizontalBackdrop, rateMoney, totalMoney, rateRow, totalRow, scanButton
 local isTrackingEnabled = false
 local displayTicker
@@ -87,69 +77,66 @@ local function showTooltipBelow(anchor)
     GameTooltip:Show()
 end
 
-local function showScanTooltip(button)
-    GameTooltip:SetOwner(button, "ANCHOR_NONE")
-    GameTooltip:ClearLines()
-    local pricing = Addon.Pricing
-    local status, progressOrRemaining = pricing:GetScanStatus()
-    local unavailable = scanUnavailableText[status]
-    if unavailable then
-        local color = status == "unsupported" and RED_FONT_COLOR or WHITE_FONT_COLOR
-        GameTooltip:AddLine(unavailable, color:GetRGB())
-        showTooltipBelow(button)
-        return
-    end
-    if status == "scanning" then
-        local message = progressOrRemaining == 0 and "Retrieving auctions..." or format("Scanning... %d%%", progressOrRemaining)
-        GameTooltip:AddLine(message, WHITE_FONT_COLOR:GetRGB())
-        GameTooltip:AddLine("Keep the Auction House open while scanning.", LIGHTGRAY_FONT_COLOR:GetRGB())
-    else
-        local failure = scanFailureText[pricing:GetLastScanFailure()]
-        local age = pricing:GetScanAge()
-        if status == "cooldown" then
-            if not failure and age and age < 60 then
-                if pricing:HasPrices() then
-                    GameTooltip:AddLine("Scan complete.", GREEN_FONT_COLOR:GetRGB())
-                else
-                    GameTooltip:AddLine("No AH prices met the listing minimum.", RED_FONT_COLOR:GetRGB())
-                end
-            end
-            local minutes = math.ceil(progressOrRemaining / 60)
-            local message = format("Next scan available in %d %s.", minutes, minutes == 1 and "minute" or "minutes")
-            GameTooltip:AddLine(message, RED_FONT_COLOR:GetRGB())
-            GameTooltip:AddLine("Scans have a 15-minute account-wide cooldown.", WHITE_FONT_COLOR:GetRGB())
-        else
-            local message = age and formatScanAge(age, "Last scanned") or "The Auction House has never been scanned."
-            GameTooltip:AddLine(message, WHITE_FONT_COLOR:GetRGB())
-        end
-        if failure then GameTooltip:AddLine(failure, WHITE_FONT_COLOR:GetRGB()) end
-    end
-    if status == "busy" then
-        GameTooltip:AddLine("The AH is busy. Try again shortly.", RED_FONT_COLOR:GetRGB())
-    end
-    showTooltipBelow(button)
-end
-
 local function hideOwnedTooltip(owner)
     if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
+end
+
+local function showScanTooltip(button)
+    local pricing = Addon.Pricing
+    local status, value = pricing:GetScanStatus()
+    local age = pricing:GetScanAge()
+    if status == "ready" and not age then return hideOwnedTooltip(button) end
+
+    GameTooltip:SetOwner(button, "ANCHOR_NONE")
+    GameTooltip:ClearLines()
+    if status == "retrieving" or status == "scanning" then
+        local message = "Scanning..."
+        if status == "scanning" then
+            message = format("Scanning... %d%%", value)
+        elseif value > 0 then
+            message = format("Scanning... %s %s", BreakUpLargeNumbers(value), value == 1 and "auction" or "auctions")
+        end
+        GameTooltip:AddLine(message, WHITE_FONT_COLOR:GetRGB())
+        GameTooltip:AddLine("Keep the Auction House open while scanning.", WHITE_FONT_COLOR:GetRGB())
+        return showTooltipBelow(button)
+    end
+
+    if status == "cooldown" and age and age < 60 then
+        GameTooltip:AddLine("Scan complete", GREEN_FONT_COLOR:GetRGB())
+        return showTooltipBelow(button)
+    end
+
+    if status == "cooldown" then
+        local minutes = math.ceil(value / 60)
+        local message = format("Next scan available in %d %s.", minutes, minutes == 1 and "minute" or "minutes")
+        GameTooltip:AddLine(message, WHITE_FONT_COLOR:GetRGB())
+    elseif status == "busy" then
+        GameTooltip:AddLine("Try again shortly.", WHITE_FONT_COLOR:GetRGB())
+    end
+
+    if age then
+        local historyColor = status == "ready" and WHITE_FONT_COLOR or LIGHTGRAY_FONT_COLOR
+        GameTooltip:AddLine(formatScanAge(age, "Last scanned"), historyColor:GetRGB())
+    end
+    showTooltipBelow(button)
 end
 
 local function showLootHint(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_NONE")
     GameTooltip:SetText("<Click for Session Loot>", GREEN_FONT_COLOR:GetRGB())
+    if GoldTimerDB.vendorOnly then return showTooltipBelow(owner) end
+
     local pricing = Addon.Pricing
-    local source = pricing:GetPriceSource()
+    if pricing:HasAuctionator() then
+        GameTooltip:AddLine("Auction House prices from Auctionator.", WHITE_FONT_COLOR:GetRGB())
+        return showTooltipBelow(owner)
+    end
+
     local age = pricing:GetScanAge()
     if age then
         GameTooltip:AddLine(formatScanAge(age, "Auction House prices updated"), WHITE_FONT_COLOR:GetRGB())
-    end
-    if source then
-        GameTooltip:AddLine("Price source: " .. source, LIGHTGRAY_FONT_COLOR:GetRGB())
-    elseif not pricing:HasListingVerifiedScan() or not age then
-        GameTooltip:AddLine("No AH prices were found.", RED_FONT_COLOR:GetRGB())
+    else
         GameTooltip:AddLine("Visit the Auction House to scan for prices.", RED_FONT_COLOR:GetRGB())
-    elseif not pricing:HasPrices() then
-        GameTooltip:AddLine("No AH prices met the listing minimum.", RED_FONT_COLOR:GetRGB())
     end
     showTooltipBelow(owner)
 end
@@ -282,13 +269,24 @@ local function isLayoutSelected(layout)
     return getLayout() == layout
 end
 
+function Addon:AddPriceOptions(root)
+    root:CreateTitle("Price:")
+    root:CreateCheckbox("Auction House", function()
+        return not GoldTimerDB.vendorOnly
+    end, function()
+        Addon.Pricing:ToggleAuctionPrices()
+    end)
+end
+
 local function openLayoutMenu(owner, button)
     if button ~= "RightButton" or not panel:IsVisible() or not owner:IsMouseOver() then return end
     hideOwnedTooltip(owner)
     MenuUtil.CreateContextMenu(panel, function(_, root)
-        root:CreateTitle("Layout")
+        root:CreateTitle("Layout:")
         root:CreateRadio("Vertical", isLayoutSelected, setLayout, "vertical")
         root:CreateRadio("Horizontal", isLayoutSelected, setLayout, "horizontal")
+        root:CreateDivider()
+        Addon:AddPriceOptions(root)
     end)
 end
 
@@ -372,9 +370,11 @@ function Stopwatch:Init()
     scanButton:Hide()
     scanButton:SetText("Scan")
     scanButton:SetMotionScriptsWhileDisabled(true)
-    scanButton:SetScript("OnClick", function()
+    scanButton:SetScript("OnClick", function(button)
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
         Addon.Pricing:Scan()
+        -- A first scan starts without an existing tooltip to refresh.
+        if button:IsMouseOver() and not GameTooltip:IsOwned(button) then showScanTooltip(button) end
     end)
     scanButton:SetScript("OnEnter", showScanTooltip)
     scanButton:SetScript("OnLeave", hideOwnedTooltip)

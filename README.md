@@ -2,7 +2,7 @@
 
 Gold Timer adds **estimated gold per hour** and **total loot value** to the built-in stopwatch in **WoW Forever**.
 
-Gold Timer includes its own Auction House scanner and requires no third-party addons. If **Auctionator** is detected, Gold Timer automatically uses its prices and disables its own scanner.
+Gold Timer includes its own Auction House scanner and requires no third-party addons. If **Auctionator** is detected, Gold Timer automatically uses Auctionator prices and disables its own scanner.
 
 [Install from CurseForge](https://www.curseforge.com/wow/addons/gold-timer/)
 
@@ -18,9 +18,11 @@ Press **Play** to track looted items and coins. Your session survives reloads an
 
 Click **Total** to review **Session Loot**. **Combine and sort** groups identical items and puts the most valuable stacks first. Hover over a row and click **Exclude** to remove it from your totals.
 
-## Loot prices
+## Item pricing
 
 Gold Timer uses the vendor price unless an item is worth more at auction after the 5% cut. Hover over **Total** to check the price source.
+
+For vendor-only prices, right-click the stopwatch and uncheck **Auction House**.
 
 To run Gold Timer's scanner, visit your faction's Auction House and click **Scan**. You can scan once every 15 minutes per account. Characters on the same ruleset and faction share prices.
 

@@ -1,18 +1,10 @@
 local addonName, Addon = ...
-local restoreLootWindow = false
 
 function Addon:ToggleWindows()
-    local lootWindowShown = self.LootWindow:IsShown()
-    if self.Stopwatch:IsShown() or lootWindowShown then
-        restoreLootWindow = lootWindowShown
+    if self.Stopwatch:IsShown() then
         self.Stopwatch:Close()
-        if lootWindowShown then self.LootWindow:Toggle() end
     else
         self.Stopwatch:Open()
-        if restoreLootWindow then
-            self.LootWindow:Open()
-            restoreLootWindow = false
-        end
     end
 end
 
@@ -36,7 +28,6 @@ end
 
 function Addon:OnAuctionHouseVisibilityChanged()
     self.Stopwatch:UpdateStrata()
-    self.LootWindow:UpdateStrata()
 end
 
 local loader = CreateFrame("Frame")
