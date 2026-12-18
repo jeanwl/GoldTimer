@@ -35,6 +35,13 @@ local function auctionPayout(price, quantity)
     return math.floor((price or 0) * quantity * AUCTION_PAYOUT_PERCENT / 100 + 0.5)
 end
 
+local function knowsEnchanting()
+    local enchanting = C_TradeSkillUI.GetProfessionSkillLineID(Enum.Profession.Enchanting)
+    local first, second = GetProfessions()
+    return (first and select(7, GetProfessionInfo(first)) == enchanting)
+        or (second and select(7, GetProfessionInfo(second)) == enchanting)
+end
+
 function Pricing:GetLootValue(itemID, itemLink, quantity)
     local name, _, quality, _, _, _, _, _, _, _, vendorCopper, classID, _, bindType = C_Item.GetItemInfo(itemLink)
     if not name then return end
@@ -50,6 +57,8 @@ function Pricing:GetLootValue(itemID, itemLink, quantity)
         best = math.max(best, auctionPayout(getMarketPrice(itemID, itemLink), quantity))
     end
     if GoldTimerDB.disenchant and (classID == Enum.ItemClass.Armor or classID == Enum.ItemClass.Weapon) then
+        -- Only enchanters can disenchant bind-on-pickup gear.
+        if bindType == Enum.ItemBind.OnAcquire and not knowsEnchanting() then return best, quality end
         local price = self:GetDisenchantPrice(itemLink, classID, quality, auctionator, scan.prices)
         local payout = auctionPayout(price, quantity)
         if payout > best then return payout, quality, true end

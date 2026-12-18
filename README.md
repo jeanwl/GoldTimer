@@ -37,6 +37,7 @@ Right-click the stopwatch to change pricing options. Changes apply immediately t
 
 ## Disenchanting
 
+- Gold Timer only checks the disenchant value of **Bind on Pickup** gear if you are an enchanter.
 - A Disenchant icon beside a price in **Session Loot** means the materials have the highest estimated value.
 - Gold Timer ignores materials obtained from disenchanting to avoid double counting.
 - Disenchant values are averages. Actual results may vary.
