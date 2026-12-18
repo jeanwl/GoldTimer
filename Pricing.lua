@@ -24,12 +24,15 @@ function Pricing:HasAuctionator()
     return auctionator ~= nil
 end
 
-function Pricing:GetMarketPrice(itemID, itemLink)
-    if GoldTimerDB.vendorOnly then return end
+local function getMarketPrice(itemID, itemLink)
     if auctionator then
         return auctionator.GetAuctionPriceByItemLink(addonName, itemLink)
     end
     return scan.prices[itemID]
+end
+
+local function auctionPayout(price, quantity)
+    return math.floor((price or 0) * quantity * AUCTION_PAYOUT_PERCENT / 100 + 0.5)
 end
 
 function Pricing:GetLootValue(itemID, itemLink, quantity)
@@ -40,16 +43,18 @@ function Pricing:GetLootValue(itemID, itemLink, quantity)
         return 0, quality
     end
 
-    local vendorValue = (vendorCopper or 0) * quantity
+    local best = (vendorCopper or 0) * quantity
+    if GoldTimerDB.vendorOnly then return best, quality end
+
     if bindType == Enum.ItemBind.None or bindType == Enum.ItemBind.OnEquip or bindType == Enum.ItemBind.OnUse then
-        local marketCopper = self:GetMarketPrice(itemID, itemLink)
-        if not marketCopper then return vendorValue, quality end
-        local auctionValue = math.floor(marketCopper * quantity * AUCTION_PAYOUT_PERCENT / 100 + 0.5)
-        if auctionValue > vendorValue then
-            return auctionValue, quality
-        end
+        best = math.max(best, auctionPayout(getMarketPrice(itemID, itemLink), quantity))
     end
-    return vendorValue, quality
+    if GoldTimerDB.disenchant and (classID == Enum.ItemClass.Armor or classID == Enum.ItemClass.Weapon) then
+        local price = self:GetDisenchantPrice(itemLink, classID, quality, auctionator, scan.prices)
+        local payout = auctionPayout(price, quantity)
+        if payout > best then return payout, quality, true end
+    end
+    return best, quality
 end
 
 function Pricing:GetScanAge()
@@ -107,6 +112,13 @@ end
 
 function Pricing:ToggleAuctionPrices()
     GoldTimerDB.vendorOnly = not GoldTimerDB.vendorOnly
+    Addon.Session:RepriceLoot()
+    Addon:OnPricesUpdated()
+end
+
+function Pricing:ToggleDisenchant()
+    if GoldTimerDB.vendorOnly then return end
+    GoldTimerDB.disenchant = not GoldTimerDB.disenchant
     Addon.Session:RepriceLoot()
     Addon:OnPricesUpdated()
 end

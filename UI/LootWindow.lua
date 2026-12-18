@@ -167,6 +167,10 @@ local function initRow(row, entry)
         row.value:SetPoint("RIGHT", row, "RIGHT", -25, 0)
     end
     row.name:SetShown(isItem)
+    if entry.disenchant then
+        local icon = C_Spell.GetSpellTexture(13262) -- Disenchant
+        if icon then amount = amount .. "  |T" .. icon .. ":12:12|t" end
+    end
     row.value:SetText(amount)
     row.value:SetShown(hasValue)
 

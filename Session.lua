@@ -76,12 +76,13 @@ local function addEntry(entry)
     return entry
 end
 
-function Session:AddLoot(itemID, link, quantity, valueCopper, quality)
+function Session:AddLoot(itemID, link, quantity, valueCopper, quality, disenchant)
     if not self:IsRunning() then return end
     return addEntry({
         itemID = itemID,
         link = link,
         quality = quality,
+        disenchant = disenchant,
         quantity = quantity,
         valueCopper = valueCopper,
     })
@@ -93,11 +94,12 @@ function Session:AddMoney(copper)
     end
 end
 
-function Session:ResolveLootValue(entry, valueCopper, quality)
+function Session:ResolveLootValue(entry, valueCopper, quality, disenchant)
     -- Item data can arrive after a pause or after the session was cleared.
     if history[entry.index] ~= entry then return end
     totalCopper = totalCopper + valueCopper - entry.valueCopper
     entry.valueCopper = valueCopper
+    entry.disenchant = disenchant
     entry.quality = entry.quality or quality
     Addon:OnSessionChanged()
 end
@@ -107,12 +109,13 @@ function Session:RepriceLoot()
     local changed = false
     for _, entry in ipairs(history) do
         if entry.link then
-            local valueCopper, quality = pricing:GetLootValue(entry.itemID, entry.link, entry.quantity)
+            local valueCopper, quality, disenchant = pricing:GetLootValue(entry.itemID, entry.link, entry.quantity)
             if not entry.quality and quality then
                 entry.quality = quality
                 changed = true
             end
-            if valueCopper and valueCopper ~= entry.valueCopper then
+            if valueCopper and (valueCopper ~= entry.valueCopper or entry.disenchant ~= disenchant) then
+                entry.disenchant = disenchant
                 totalCopper = totalCopper + valueCopper - entry.valueCopper
                 entry.valueCopper = valueCopper
                 changed = true
@@ -175,6 +178,7 @@ function Session:GetCombinedLoot()
             combined[#combined + 1] = row
             byVariant[key] = row
         end
+        row.disenchant = row.disenchant or entry.disenchant
         row.quality = row.quality or entry.quality
         row.quantity = row.quantity + (entry.quantity or 0)
         row.valueCopper = row.valueCopper + entry.valueCopper

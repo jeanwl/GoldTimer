@@ -295,11 +295,17 @@ end
 
 function Addon:AddPriceOptions(root)
     root:CreateTitle("Price:")
-    root:CreateCheckbox("Auction House", function()
+    root:CreateCheckbox("Auction", function()
         return not GoldTimerDB.vendorOnly
     end, function()
         Addon.Pricing:ToggleAuctionPrices()
     end)
+    local disenchant = root:CreateCheckbox("Disenchant", function()
+        return not GoldTimerDB.vendorOnly and GoldTimerDB.disenchant == true
+    end, function()
+        Addon.Pricing:ToggleDisenchant()
+    end)
+    disenchant:SetEnabled(function() return not GoldTimerDB.vendorOnly end)
 end
 
 local function openLayoutMenu(owner, button)

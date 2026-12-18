@@ -3,6 +3,7 @@ local _, Addon = ...
 local Loot = {}
 Addon.Loot = Loot
 local events
+local disenchantState, disenchantUntil
 
 -- Translate Blizzard format strings into patterns, including reordered arguments.
 local function compileFormat(formatString)
@@ -44,8 +45,8 @@ end
 
 local function loadItemValue(entry)
     Item:CreateFromItemLink(entry.link):ContinueOnItemLoad(function()
-        local valueCopper, quality = Addon.Pricing:GetLootValue(entry.itemID, entry.link, entry.quantity)
-        if valueCopper then Addon.Session:ResolveLootValue(entry, valueCopper, quality) end
+        local valueCopper, quality, disenchant = Addon.Pricing:GetLootValue(entry.itemID, entry.link, entry.quantity)
+        if valueCopper then Addon.Session:ResolveLootValue(entry, valueCopper, quality, disenchant) end
     end)
 end
 
@@ -64,10 +65,16 @@ local function trackItem(message, itemFormats, startTimer)
     local quantity = tonumber(count) or 1
     if not itemID or quantity <= 0 then return end
 
+    if disenchantState and Addon.DisenchantMaterials[itemID]
+        and (disenchantState == "open" or GetTime() < disenchantUntil) then
+        disenchantState = nil
+        return
+    end
+
     if startTimer then Stopwatch_Play() end
     local session, pricing = Addon.Session, Addon.Pricing
-    local valueCopper, quality = pricing:GetLootValue(itemID, link, quantity)
-    local entry = session:AddLoot(itemID, link, quantity, valueCopper or 0, quality)
+    local valueCopper, quality, disenchant = pricing:GetLootValue(itemID, link, quantity)
+    local entry = session:AddLoot(itemID, link, quantity, valueCopper or 0, quality, disenchant)
     if entry and not valueCopper then loadItemValue(entry) end
 end
 
@@ -114,9 +121,34 @@ function Loot:Init()
     }
 
     events = CreateFrame("Frame")
+    events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    events:RegisterEvent("LOOT_READY")
+    events:RegisterEvent("LOOT_CLOSED")
     events:RegisterEvent("CHAT_MSG_LOOT")
     events:RegisterEvent("CHAT_MSG_MONEY")
-    events:SetScript("OnEvent", function(_, event, message)
+    events:SetScript("OnEvent", function(_, event, message, castGUID, spellID)
+        if event == "UNIT_SPELLCAST_SUCCEEDED" then
+            if not issecretvalue(spellID) and spellID == 13262 then
+                -- Allow an immediate auto-loot result without a visible loot window.
+                disenchantState, disenchantUntil = "cast", GetTime() + 2
+            end
+            return
+        elseif event == "LOOT_READY" then
+            -- Forever can send READY and CLOSED twice for one disenchant.
+            if disenchantState == "cast" and GetTime() < disenchantUntil then
+                disenchantState = "open"
+            elseif disenchantState == "closed" then
+                disenchantState = nil
+            end
+            return
+        elseif event == "LOOT_CLOSED" then
+            -- The chat message can arrive just after the window closes.
+            if disenchantState == "open" then
+                disenchantState, disenchantUntil = "closed", GetTime() + 0.5
+            end
+            return
+        end
+
         local startTimer = not Addon.Session:IsRunning()
         if startTimer and not Addon.Stopwatch:CanStartOnLoot() then return end
         if issecretvalue(message) then return end
@@ -150,6 +182,7 @@ function Loot:Simulate()
         { itemID = 13466, quantity = 2 }, -- Plaguebloom
         { itemID = 14047, quantity = 2 }, -- Runecloth
         { itemID = 13463, quantity = 3 }, -- Dreamfoil
+        { itemID = 11822, quantity = 1 }, -- Omnicast Boots
         { itemID = 13465, quantity = 2 }, -- Mountain Silversage
         { itemID = 10620, quantity = 2 }, -- Thorium Ore
         { itemID = 12800, quantity = 1 }, -- Azerothian Diamond
