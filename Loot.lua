@@ -7,7 +7,6 @@ local disenchantState, disenchantUntil
 
 -- Translate Blizzard format strings into patterns, including reordered arguments.
 local function compileFormat(formatString)
-    if not formatString then return end
     local parts, arguments = {}, {}
     local offset = 1
     while true do
@@ -36,9 +35,27 @@ end
 
 local function compileFormats(...)
     local formats = {}
+
+    -- Keep raw formats and also match resolved Korean particles and Russian coin names.
+    local function addFormat(text)
+        if not text then return end
+        formats[#formats + 1] = compileFormat(text)
+        local first, last, a, b = text:find("|1([^;]*);([^;]*);")
+        if first then
+            local before, after = text:sub(1, first - 1), text:sub(last + 1)
+            addFormat(before .. a .. after)
+            addFormat(before .. b .. after)
+        end
+        local prefix, forms, suffix = text:match("^(.-)|4([^;]+);(.*)$")
+        if forms then
+            for form in forms:gmatch("[^:]+") do
+                addFormat(prefix .. form .. suffix)
+            end
+        end
+    end
+
     for index = 1, select("#", ...) do
-        local formatInfo = compileFormat(select(index, ...))
-        if formatInfo then formats[#formats + 1] = formatInfo end
+        addFormat(select(index, ...))
     end
     return formats
 end
@@ -58,12 +75,27 @@ function Loot:LoadUncachedItems()
     end
 end
 
+-- Some locales use identical messages for looted items and vendor purchases.
+local function isMerchantItem(itemID, multiple)
+    if multiple then
+        if LOOT_ITEM_SELF_MULTIPLE ~= LOOT_ITEM_PUSHED_SELF_MULTIPLE then return false end
+    elseif LOOT_ITEM_SELF ~= LOOT_ITEM_PUSHED_SELF then
+        return false
+    end
+    if not C_PlayerInteractionManager.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Merchant) then return false end
+    for index = 1, GetMerchantNumItems() do
+        if GetMerchantItemID(index) == itemID then return true end
+    end
+    return false
+end
+
 local function trackItem(message, itemFormats, startTimer)
     local link, count = matchMessage(message, itemFormats)
     if not link then return end
     local itemID = tonumber(link:match("|Hitem:(%d+)"))
     local quantity = tonumber(count) or 1
     if not itemID or quantity <= 0 then return end
+    if isMerchantItem(itemID, count ~= nil) then return end
 
     if disenchantState and Addon.DisenchantMaterials[itemID]
         and (disenchantState == "open" or GetTime() < disenchantUntil) then
@@ -102,8 +134,13 @@ local function readMoney(amount, coinFormats)
     if copper > 0 then return copper end
 
     for _, coin in ipairs(coinFormats) do
-        local quantity = tonumber(amount:match(coin.format.pattern))
-        copper = copper + (quantity or 0) * coin.value
+        for _, form in ipairs(coin.formats) do
+            local quantity = amount:match(form.pattern)
+            if quantity then
+                copper = copper + tonumber(quantity) * coin.value
+                break
+            end
+        end
     end
     return copper
 end
@@ -115,9 +152,9 @@ function Loot:Init()
     local moneyFormats = compileFormats(YOU_LOOT_MONEY_GUILD, LOOT_MONEY_SPLIT_GUILD,
         YOU_LOOT_MONEY, LOOT_MONEY_SPLIT)
     local coinFormats = {
-        { value = 10000, format = compileFormat(GOLD_AMOUNT) },
-        { value = 100, format = compileFormat(SILVER_AMOUNT) },
-        { value = 1, format = compileFormat(COPPER_AMOUNT) },
+        { value = 10000, formats = compileFormats(GOLD_AMOUNT) },
+        { value = 100, formats = compileFormats(SILVER_AMOUNT) },
+        { value = 1, formats = compileFormats(COPPER_AMOUNT) },
     }
 
     events = CreateFrame("Frame")

@@ -1,4 +1,5 @@
 local _, Addon = ...
+local L = Addon.L
 
 local LootWindow = {}
 Addon.LootWindow = LootWindow
@@ -61,7 +62,7 @@ local function addRemoveButton(row)
         texture:SetAlpha(1)
         row:LockHighlight()
         GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Exclude")
+        GameTooltip:SetText(L.EXCLUDE)
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function()
@@ -244,7 +245,7 @@ local function buildWindow()
         self:StopMovingOrSizing()
         savePosition(self)
     end)
-    frame:SetTitle("Session Loot")
+    frame:SetTitle(L.SESSION_LOOT)
     frame.ClosePanelButton:SetScript("OnClick", function() frame:Hide() end)
 
     local isResizing = false
@@ -285,7 +286,7 @@ local function buildWindow()
     local label = combined:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     local labelGap = 5
     label:SetPoint("LEFT", combined, "RIGHT", labelGap, 0)
-    label:SetText("Combine and sort")
+    label:SetText(L.COMBINE_AND_SORT)
     combined:SetHitRectInsets(0, -label:GetStringWidth() - labelGap, 0, 0)
     combined:SetScript("OnClick", function()
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)

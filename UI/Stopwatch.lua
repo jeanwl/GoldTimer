@@ -1,11 +1,14 @@
 local _, Addon = ...
+local L = Addon.L
 
 local Stopwatch = {}
 Addon.Stopwatch = Stopwatch
 
 local MONEY_ROW_HEIGHT = 17
-local HORIZONTAL_RATE_WIDTH = 118
-local HORIZONTAL_TOTAL_WIDTH = 114
+local MIN_HORIZONTAL_RATE_WIDTH = 118
+local RATE_VALUE_SPACE = 62 -- 42 for the amount and coin, 6 for the gap, 7 on each side.
+local MIN_HORIZONTAL_TOTAL_WIDTH = 114
+local TOTAL_VALUE_SPACE = 84 -- 64 for two amounts and coins, plus the same gap and padding.
 local HORIZONTAL_WATCH_GAP = 3
 local LEGACY_TRIM_OVERHANG = 8
 local DAY = 24 * 60 * 60
@@ -52,12 +55,7 @@ end
 local function updateGold()
     local session = Addon.Session
     local goldPerHour = math.floor(session:GetGoldPerHour() / 10000 + 0.5)
-    local rate = format("%d", goldPerHour)
-    if goldPerHour >= 10000 then
-        rate = format("%dk", math.floor(goldPerHour / 1000 + 0.5))
-    elseif goldPerHour >= 1000 then
-        rate = format("%.1f", goldPerHour / 1000):gsub("%.0$", "") .. "k"
-    end
+    local rate = AbbreviateNumbers(goldPerHour)
     MoneyFrame_Update(rateMoney, math.max(1, goldPerHour) * 10000)
     rateMoney.GoldButton:SetText(rate .. (rateMoney.colorblind and GOLD_AMOUNT_SYMBOL or ""))
     local total = session:GetTotalValue()
@@ -76,17 +74,11 @@ local function stopUpdates()
     end
 end
 
-local function formatScanAge(age, prefix)
-    if age < 60 then return prefix .. " a few seconds ago." end
-
-    local duration, unit = 60, "minute"
-    if age >= DAY then
-        duration, unit = DAY, "day"
-    elseif age >= 60 * 60 then
-        duration, unit = 60 * 60, "hour"
-    end
-    local count = math.floor(age / duration)
-    return format("%s %d %s ago.", prefix, count, count == 1 and unit or unit .. "s")
+local function formatScanAge(age)
+    if age < 60 then return L.FEW_SECONDS end
+    if age < 3600 then return D_MINUTES:format(math.floor(age / 60)) end
+    if age < DAY then return D_HOURS:format(math.floor(age / 3600)) end
+    return D_DAYS:format(math.floor(age / DAY))
 end
 
 local function showTooltipBelow(anchor)
@@ -114,53 +106,53 @@ local function showScanTooltip(button)
     GameTooltip:SetOwner(button, "ANCHOR_NONE")
     GameTooltip:ClearLines()
     if status == "retrieving" or status == "scanning" then
-        local message = "Scanning..."
+        local message = L.SCANNING
         if status == "scanning" then
-            message = format("Scanning... %d%%", value)
+            message = format(L.SCAN_PROGRESS, value)
         elseif value > 0 then
-            message = format("Scanning... %s %s", BreakUpLargeNumbers(value), value == 1 and "auction" or "auctions")
+            message = format(L.SCAN_AUCTIONS, BreakUpLargeNumbers(value))
         end
         GameTooltip:AddLine(message, WHITE_FONT_COLOR:GetRGB())
-        GameTooltip:AddLine("Keep the Auction House open while scanning.", WHITE_FONT_COLOR:GetRGB())
+        GameTooltip:AddLine(L.SCAN_KEEP_OPEN, WHITE_FONT_COLOR:GetRGB())
         return showTooltipBelow(button)
     end
 
     if status == "cooldown" and age and age < 60 then
-        GameTooltip:AddLine("Scan complete", GREEN_FONT_COLOR:GetRGB())
+        GameTooltip:AddLine(L.SCAN_COMPLETE, GREEN_FONT_COLOR:GetRGB())
         return showTooltipBelow(button)
     end
 
     if status == "cooldown" then
         local minutes = math.ceil(value / 60)
-        local message = format("Next scan available in %d %s.", minutes, minutes == 1 and "minute" or "minutes")
+        local message = format(L.NEXT_SCAN, D_MINUTES:format(minutes))
         GameTooltip:AddLine(message, WHITE_FONT_COLOR:GetRGB())
     elseif status == "busy" then
-        GameTooltip:AddLine("Try again shortly.", WHITE_FONT_COLOR:GetRGB())
+        GameTooltip:AddLine(L.SCAN_TRY_AGAIN, WHITE_FONT_COLOR:GetRGB())
     end
 
     if age then
         local historyColor = status == "ready" and WHITE_FONT_COLOR or LIGHTGRAY_FONT_COLOR
-        GameTooltip:AddLine(formatScanAge(age, "Last scanned"), historyColor:GetRGB())
+        GameTooltip:AddLine(format(L.LAST_SCANNED, formatScanAge(age)), historyColor:GetRGB())
     end
     showTooltipBelow(button)
 end
 
 local function showLootHint(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_NONE")
-    GameTooltip:SetText("<Click for Session Loot>", GREEN_FONT_COLOR:GetRGB())
+    GameTooltip:SetText(L.SESSION_LOOT_HINT, GREEN_FONT_COLOR:GetRGB())
     if GoldTimerDB.vendorOnly then return showTooltipBelow(owner) end
 
     local pricing = Addon.Pricing
     if pricing:HasAuctionator() then
-        GameTooltip:AddLine("Auction House prices from Auctionator.", WHITE_FONT_COLOR:GetRGB())
+        GameTooltip:AddLine(L.AUCTIONATOR_PRICES, WHITE_FONT_COLOR:GetRGB())
         return showTooltipBelow(owner)
     end
 
     local age = pricing:GetScanAge()
     if age then
-        GameTooltip:AddLine(formatScanAge(age, "Auction House prices updated"), WHITE_FONT_COLOR:GetRGB())
+        GameTooltip:AddLine(format(L.PRICES_UPDATED, formatScanAge(age)), WHITE_FONT_COLOR:GetRGB())
     else
-        GameTooltip:AddLine("Visit the Auction House to scan for prices.", WHITE_FONT_COLOR:GetRGB())
+        GameTooltip:AddLine(L.SCAN_VISIT_AH, WHITE_FONT_COLOR:GetRGB())
     end
     showTooltipBelow(owner)
 end
@@ -233,6 +225,7 @@ local function addMoneyRow(labelText, frameType)
 
     local label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     label:SetPoint("LEFT", row, "LEFT", 7, 0)
+    row.label = label
     label:SetText(labelText)
     label:SetTextColor(LIGHTGRAY_FONT_COLOR:GetRGB())
 
@@ -260,13 +253,15 @@ local function applyLayout()
     scanButton:ClearAllPoints()
 
     if horizontal then
-        local width = HORIZONTAL_RATE_WIDTH + HORIZONTAL_TOTAL_WIDTH + 1
+        local rateWidth = math.max(MIN_HORIZONTAL_RATE_WIDTH, math.ceil(rateRow.label:GetStringWidth()) + RATE_VALUE_SPACE)
+        local totalWidth = math.max(MIN_HORIZONTAL_TOTAL_WIDTH, math.ceil(totalRow.label:GetStringWidth()) + TOTAL_VALUE_SPACE)
+        local width = rateWidth + totalWidth + 1
         local bottomOffset = (StopwatchFrameBackgroundLeft:GetHeight() - MONEY_ROW_HEIGHT) / 2
         panel:SetSize(width, MONEY_ROW_HEIGHT)
         panel:SetPoint("BOTTOMLEFT", watch, "BOTTOMRIGHT", HORIZONTAL_WATCH_GAP, bottomOffset)
-        rateRow:SetWidth(HORIZONTAL_RATE_WIDTH)
+        rateRow:SetWidth(rateWidth)
         rateRow:SetPoint("LEFT", panel, "LEFT", 0, 0)
-        totalRow:SetWidth(HORIZONTAL_TOTAL_WIDTH)
+        totalRow:SetWidth(totalWidth)
         totalRow:SetPoint("RIGHT", panel, "RIGHT", 0, 0)
         scanButton:SetWidth(88)
         scanButton:SetPoint("LEFT", panel, "RIGHT", 0, 1)
@@ -294,13 +289,13 @@ local function isLayoutSelected(layout)
 end
 
 function Addon:AddPriceOptions(root)
-    root:CreateTitle("Price:")
-    root:CreateCheckbox("Auction", function()
+    root:CreateTitle(L.PRICING)
+    root:CreateCheckbox(L.AUCTION, function()
         return not GoldTimerDB.vendorOnly
     end, function()
         Addon.Pricing:ToggleAuctionPrices()
     end)
-    local disenchant = root:CreateCheckbox("Disenchant", function()
+    local disenchant = root:CreateCheckbox(L.DISENCHANT, function()
         return not GoldTimerDB.vendorOnly and GoldTimerDB.disenchant == true
     end, function()
         Addon.Pricing:ToggleDisenchant()
@@ -312,8 +307,8 @@ local function openLayoutMenu(owner, button)
     if button ~= "RightButton" or not panel:IsVisible() or not owner:IsMouseOver() then return end
     hideOwnedTooltip(owner)
     MenuUtil.CreateContextMenu(panel, function(_, root)
-        root:CreateTitle("Timer:")
-        root:CreateCheckbox("Start on loot", function()
+        root:CreateTitle(L.TIMER)
+        root:CreateCheckbox(L.START_ON_LOOT, function()
             return GoldTimerDB.startOnLoot == true
         end, function()
             GoldTimerDB.startOnLoot = not GoldTimerDB.startOnLoot
@@ -321,9 +316,9 @@ local function openLayoutMenu(owner, button)
         root:CreateDivider()
         Addon:AddPriceOptions(root)
         root:CreateDivider()
-        root:CreateTitle("Layout:")
-        root:CreateRadio("Vertical", isLayoutSelected, setLayout, "vertical")
-        root:CreateRadio("Horizontal", isLayoutSelected, setLayout, "horizontal")
+        root:CreateTitle(L.LAYOUT)
+        root:CreateRadio(L.VERTICAL, isLayoutSelected, setLayout, "vertical")
+        root:CreateRadio(L.HORIZONTAL, isLayoutSelected, setLayout, "horizontal")
     end)
 end
 
@@ -370,7 +365,7 @@ function Stopwatch:Init()
     panel:Hide()
     panel:EnableMouse(true)
 
-    rateMoney, rateRow = addMoneyRow("Per hour:", "Frame")
+    rateMoney, rateRow = addMoneyRow(L.PER_HOUR, "Frame")
     rateRow:EnableMouse(true)
     rateRow:RegisterForDrag("LeftButton")
     local draggingRateRow
@@ -386,7 +381,7 @@ function Stopwatch:Init()
     end
     rateRow:SetScript("OnDragStop", stopRateDrag)
 
-    totalMoney, totalRow = addMoneyRow("Total:", "Button")
+    totalMoney, totalRow = addMoneyRow(L.TOTAL, "Button")
     enableLootButton(totalRow)
 
     horizontalBackdrop = CreateFrame("Frame", nil, panel)
@@ -405,7 +400,7 @@ function Stopwatch:Init()
     scanButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     scanButton:SetFrameLevel(panel:GetFrameLevel() + 2)
     scanButton:Hide()
-    scanButton:SetText("Scan")
+    scanButton:SetText(L.SCAN)
     scanButton:SetMotionScriptsWhileDisabled(true)
     scanButton:SetScript("OnClick", function(button)
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)

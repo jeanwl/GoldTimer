@@ -1,14 +1,42 @@
 ## Interface: 16001
 ## Title: Gold Timer
 ## Notes: Gold per hour and loot tracking, built into the Default UI
-## Category: Economy
+## Notes-deDE: Zeigt Gold pro Stunde und gesammelte Beute direkt im Standard-Interface an
+## Notes-esES: Muestra el oro por hora y el botín recogido en la interfaz predeterminada
+## Notes-esMX: Muestra el oro por hora y el botín obtenido en la interfaz predeterminada
+## Notes-frFR: Suivi de l’or par heure et du butin, intégré à l’interface par défaut
+## Notes-koKR: 기본 인터페이스에서 시간당 골드와 획득한 전리품을 확인할 수 있습니다
+## Notes-ptBR: Mostra o ouro por hora e o saque obtido na interface padrão
+## Notes-ruRU: Показывает количество золота в час и собранную добычу в стандартном интерфейсе
+## Notes-zhCN: 在默认界面中显示每小时获得的金币和拾取的战利品
+## Notes-zhTW: 在預設介面中顯示每小時獲得的金幣與拾取的戰利品
+## Category: Loot
+## Category-deDE: Beute
+## Category-esES: Botín
+## Category-esMX: Botín
+## Category-frFR: Butin
+## Category-koKR: 전리품
+## Category-ptBR: Saque
+## Category-ruRU: Добыча
+## Category-zhCN: 战利品
+## Category-zhTW: 戰利品
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
 ## Author: Twikax
-## Version: 1.6.0
+## Version: 1.7.0
 ## Dependencies: Blizzard_TimeManager, Blizzard_UIPanels_Game
 ## OptionalDeps: Auctionator
 ## SavedVariables: GoldTimerMarketScans
 ## SavedVariablesPerCharacter: GoldTimerDB
+
+Locales\enUS.lua
+Locales\deDE.lua
+Locales\esES.lua
+Locales\frFR.lua
+Locales\koKR.lua
+Locales\ptBR.lua
+Locales\ruRU.lua
+Locales\zhCN.lua
+Locales\zhTW.lua
 
 Session.lua
 Pricing.lua

@@ -1,4 +1,5 @@
 local _, Addon = ...
+local L = Addon.L
 
 local MinimapButton = {}
 Addon.MinimapButton = MinimapButton
@@ -52,7 +53,7 @@ function MinimapButton:Init()
         if IsShiftKeyDown() then
             GoldTimerDB.minimapHidden = true
             self:Hide()
-            print("Gold Timer minimap button is now hidden. Type /gt minimap to show it again.")
+            print(L.MINIMAP_HIDDEN)
         else
             PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
             Addon:ToggleWindows()
@@ -62,7 +63,7 @@ function MinimapButton:Init()
         if self:GetScript("OnUpdate") then return end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText("Gold Timer")
-        GameTooltip:AddLine("Shift-click to hide this button.", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine(L.MINIMAP_HIDE_HINT, 0.8, 0.8, 0.8)
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", hideTooltip)
