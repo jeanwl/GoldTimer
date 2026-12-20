@@ -9,10 +9,14 @@ local MIN_HORIZONTAL_RATE_WIDTH = 118
 local RATE_VALUE_SPACE = 62 -- 42 for the amount and coin, 6 for the gap, 7 on each side.
 local MIN_HORIZONTAL_TOTAL_WIDTH = 114
 local TOTAL_VALUE_SPACE = 84 -- 64 for two amounts and coins, plus the same gap and padding.
-local HORIZONTAL_WATCH_GAP = 3
-local LEGACY_TRIM_OVERHANG = 8
+local HORIZONTAL_LEFT_PADDING = 4
+local HORIZONTAL_RIGHT_PADDING = 6
+local HORIZONTAL_GAP = 4
+local SCAN_PADDING = 3
 local DAY = 24 * 60 * 60
-local panel, horizontalBackdrop, rateMoney, totalMoney, rateRow, totalRow, scanButton
+
+local panel, horizontalBackdrop, scanButton
+local rateRow, rateMoney, totalRow, totalMoney
 local pausedTimer
 local lastTimer, lastRead
 local displayTicker
@@ -157,12 +161,14 @@ local function showLootHint(owner)
     showTooltipBelow(owner)
 end
 
-local function fitHorizontalBackdrop()
-    local rightOffset = scanButton:IsShown() and scanButton:GetWidth() or 2
-    local stopwatchOverlap = 4
-    horizontalBackdrop:ClearAllPoints()
-    horizontalBackdrop:SetPoint("TOPLEFT", panel, "TOPLEFT", -HORIZONTAL_WATCH_GAP - stopwatchOverlap, 1)
-    horizontalBackdrop:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", rightOffset, -1)
+local function updateHorizontalWidth()
+    local width = rateRow:GetWidth() + HORIZONTAL_GAP + totalRow:GetWidth()
+    if scanButton:IsShown() then
+        width = width + scanButton:GetWidth() + 2 * SCAN_PADDING
+    else
+        width = width + HORIZONTAL_RIGHT_PADDING
+    end
+    panel:SetWidth(HORIZONTAL_LEFT_PADDING + width)
 end
 
 function Stopwatch:RefreshPricing()
@@ -171,7 +177,7 @@ function Stopwatch:RefreshPricing()
     local showScan = status ~= "hidden"
     if scanButton:IsShown() ~= showScan then
         scanButton:SetShown(showScan)
-        if horizontalBackdrop:IsShown() then fitHorizontalBackdrop() end
+        if horizontalBackdrop:IsShown() then updateHorizontalWidth() end
     end
     scanButton:SetEnabled(status == "ready")
 
@@ -193,28 +199,25 @@ function Stopwatch:Refresh()
 end
 
 local function addMoneyRowArt(row, sublevel, highlight)
-    local left = row:CreateTexture(nil, "BACKGROUND", nil, sublevel)
-    left:SetTexelSnappingBias(0)
-    left:SetAtlas("common-coinbox-left")
+    local function createTexture(atlas)
+        local texture = row:CreateTexture(nil, "BACKGROUND", nil, sublevel)
+        texture:SetTexelSnappingBias(0)
+        texture:SetAtlas(atlas)
+        if highlight then texture:SetBlendMode("ADD") end
+        return texture
+    end
+
+    local left = createTexture("common-coinbox-left")
     left:SetSize(8, MONEY_ROW_HEIGHT)
     left:SetPoint("LEFT")
 
-    local right = row:CreateTexture(nil, "BACKGROUND", nil, sublevel)
-    right:SetTexelSnappingBias(0)
-    right:SetAtlas("common-coinbox-right")
+    local right = createTexture("common-coinbox-right")
     right:SetSize(8, MONEY_ROW_HEIGHT)
     right:SetPoint("RIGHT")
 
-    local middle = row:CreateTexture(nil, "BACKGROUND", nil, sublevel)
-    middle:SetTexelSnappingBias(0)
-    middle:SetAtlas("_common-coinbox-center")
-    middle:SetBlendMode(highlight and "ADD" or "BLEND")
+    local middle = createTexture("_common-coinbox-center")
     middle:SetPoint("TOPLEFT", left, "TOPRIGHT")
     middle:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT")
-    if highlight then
-        left:SetBlendMode("ADD")
-        right:SetBlendMode("ADD")
-    end
     return left, middle, right
 end
 
@@ -246,7 +249,6 @@ local function applyLayout()
     local watch = StopwatchFrame
     local horizontal = getLayout() == "horizontal"
     horizontalBackdrop:SetShown(horizontal)
-    scanButton:SetHeight(21)
     panel:ClearAllPoints()
     rateRow:ClearAllPoints()
     totalRow:ClearAllPoints()
@@ -255,17 +257,15 @@ local function applyLayout()
     if horizontal then
         local rateWidth = math.max(MIN_HORIZONTAL_RATE_WIDTH, math.ceil(rateRow.label:GetStringWidth()) + RATE_VALUE_SPACE)
         local totalWidth = math.max(MIN_HORIZONTAL_TOTAL_WIDTH, math.ceil(totalRow.label:GetStringWidth()) + TOTAL_VALUE_SPACE)
-        local width = rateWidth + totalWidth + 1
-        local bottomOffset = (StopwatchFrameBackgroundLeft:GetHeight() - MONEY_ROW_HEIGHT) / 2
-        panel:SetSize(width, MONEY_ROW_HEIGHT)
-        panel:SetPoint("BOTTOMLEFT", watch, "BOTTOMRIGHT", HORIZONTAL_WATCH_GAP, bottomOffset)
+        panel:SetHeight(StopwatchFrameBackgroundLeft:GetHeight() - 2)
+        panel:SetPoint("BOTTOMLEFT", watch, "BOTTOMRIGHT", 0, 1)
         rateRow:SetWidth(rateWidth)
-        rateRow:SetPoint("LEFT", panel, "LEFT", 0, 0)
+        rateRow:SetPoint("LEFT", panel, "LEFT", HORIZONTAL_LEFT_PADDING, 0)
         totalRow:SetWidth(totalWidth)
-        totalRow:SetPoint("RIGHT", panel, "RIGHT", 0, 0)
-        scanButton:SetWidth(88)
-        scanButton:SetPoint("LEFT", panel, "RIGHT", 0, 1)
-        fitHorizontalBackdrop()
+        totalRow:SetPoint("LEFT", rateRow, "RIGHT", HORIZONTAL_GAP, 0)
+        scanButton:SetSize(88, 21)
+        scanButton:SetPoint("LEFT", totalRow, "RIGHT", SCAN_PADDING, 1)
+        updateHorizontalWidth()
     else
         panel:SetHeight(2 * MONEY_ROW_HEIGHT)
         panel:SetPoint("TOPLEFT", watch, "BOTTOMLEFT", 1, 1)
@@ -274,6 +274,7 @@ local function applyLayout()
         rateRow:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
         totalRow:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -MONEY_ROW_HEIGHT)
         totalRow:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, -MONEY_ROW_HEIGHT)
+        scanButton:SetHeight(21)
         scanButton:SetPoint("TOPLEFT", panel, "BOTTOMLEFT", -1, 1)
         scanButton:SetPoint("TOPRIGHT", panel, "BOTTOMRIGHT", 0, 1)
     end
@@ -353,6 +354,46 @@ local function enableLootButton(button)
     end)
 end
 
+local function createHorizontalBackdrop(watch)
+    -- Tuck the left edge under the stopwatch.
+    horizontalBackdrop = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    horizontalBackdrop:SetFrameLevel(math.max(0, watch:GetFrameLevel() - 1))
+    horizontalBackdrop:SetPoint("TOPLEFT", panel, "TOPLEFT", -7, 1)
+    horizontalBackdrop:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 0.5)
+    horizontalBackdrop:SetBackdrop({
+        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize = 10,
+        insets = { left = 2, right = 2, top = 2, bottom = 2 },
+    })
+    horizontalBackdrop:SetBackdropColor(0.06, 0.045, 0.03, 0.4)
+    horizontalBackdrop:SetBackdropBorderColor(0.65, 0.65, 0.65, 1)
+
+    local shadow = horizontalBackdrop:CreateTexture(nil, "BACKGROUND", nil, -1)
+    shadow:SetPoint("TOPLEFT", horizontalBackdrop, "BOTTOMLEFT", 2, 1)
+    shadow:SetPoint("TOPRIGHT", horizontalBackdrop, "BOTTOMRIGHT", -2, 1)
+    shadow:SetHeight(3)
+    shadow:SetColorTexture(1, 1, 1, 1)
+    shadow:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0), CreateColor(0, 0, 0, 0.45))
+end
+
+local function createScanButton()
+    scanButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    scanButton:SetFrameLevel(panel:GetFrameLevel() + 2)
+    scanButton:Hide()
+    scanButton:SetText(L.SCAN)
+    scanButton:SetMotionScriptsWhileDisabled(true)
+    scanButton:SetScript("OnClick", function(button)
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        Addon.Pricing:Scan()
+        -- A first scan starts without an existing tooltip to refresh.
+        if button:IsMouseOver() and not GameTooltip:IsOwned(button) then showScanTooltip(button) end
+    end)
+    scanButton:SetScript("OnEnter", showScanTooltip)
+    scanButton:SetScript("OnLeave", hideOwnedTooltip)
+    scanButton:HookScript("OnHide", hideOwnedTooltip)
+end
+
 function Stopwatch:UpdateStrata()
     if panel:IsVisible() then
         StopwatchFrame:SetFrameStrata(Addon:GetWindowStrata())
@@ -384,33 +425,8 @@ function Stopwatch:Init()
     totalMoney, totalRow = addMoneyRow(L.TOTAL, "Button")
     enableLootButton(totalRow)
 
-    horizontalBackdrop = CreateFrame("Frame", nil, panel)
-    horizontalBackdrop:SetFrameLevel(math.max(0, watch:GetFrameLevel() - 1))
-    local background = horizontalBackdrop:CreateTexture(nil, "BACKGROUND")
-    background:SetPoint("TOPLEFT", horizontalBackdrop, "TOPLEFT", 2, 0)
-    background:SetPoint("BOTTOMRIGHT", horizontalBackdrop, "BOTTOMRIGHT")
-    background:SetColorTexture(0, 0, 0, 0.7)
-
-    local legacyTrim = horizontalBackdrop:CreateTexture(nil, "BORDER")
-    legacyTrim:SetAtlas("Legacy-Progressbar-Frame")
-    legacyTrim:SetVertexColor(1, 0.95, 0.89)
-    legacyTrim:SetPoint("TOPLEFT", horizontalBackdrop, "TOPLEFT", -LEGACY_TRIM_OVERHANG, 7)
-    legacyTrim:SetPoint("BOTTOMRIGHT", horizontalBackdrop, "BOTTOMRIGHT", LEGACY_TRIM_OVERHANG, -9)
-
-    scanButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    scanButton:SetFrameLevel(panel:GetFrameLevel() + 2)
-    scanButton:Hide()
-    scanButton:SetText(L.SCAN)
-    scanButton:SetMotionScriptsWhileDisabled(true)
-    scanButton:SetScript("OnClick", function(button)
-        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-        Addon.Pricing:Scan()
-        -- A first scan starts without an existing tooltip to refresh.
-        if button:IsMouseOver() and not GameTooltip:IsOwned(button) then showScanTooltip(button) end
-    end)
-    scanButton:SetScript("OnEnter", showScanTooltip)
-    scanButton:SetScript("OnLeave", hideOwnedTooltip)
-    scanButton:HookScript("OnHide", hideOwnedTooltip)
+    createHorizontalBackdrop(watch)
+    createScanButton()
     applyLayout()
 
     for _, region in ipairs({ watch, StopwatchPlayPauseButton, StopwatchResetButton, StopwatchCloseButton,

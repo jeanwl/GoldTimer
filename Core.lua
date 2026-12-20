@@ -28,6 +28,7 @@ end
 
 function Addon:OnAuctionHouseVisibilityChanged()
     self.Stopwatch:UpdateStrata()
+    self.LootWindow:UpdateStrata()
 end
 
 local loader = CreateFrame("Frame")

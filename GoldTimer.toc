@@ -22,7 +22,7 @@
 ## Category-zhTW: 戰利品
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
 ## Author: Twikax
-## Version: 1.7.0
+## Version: 1.7.1
 ## Dependencies: Blizzard_TimeManager, Blizzard_UIPanels_Game
 ## OptionalDeps: Auctionator
 ## SavedVariables: GoldTimerMarketScans

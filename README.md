@@ -14,16 +14,17 @@ It includes an Auction House scanner and works without other addons.
 
 ## Track a session
 
-- Press **Play** to track items and coins you loot.
+- Press **Play** to start tracking your loot.
 - To start or resume automatically when you loot, right-click the stopwatch and check **Start on loot**. It's off by default.
 - Press **Reset** to clear the session.
-- Your time and loot are saved across reloads and logouts. Closing Gold Timer pauses tracking.
+- Your session is saved across reloads and logouts.
+- Closing Gold Timer pauses the timer and does not clear the session.
 
 ## Review your loot
 
 - Click **Total** to open **Session Loot**.
-- Check **Combine and sort** to group identical items and see the most valuable stacks first.
-- Mouse over an item and click **Exclude** to remove it from the session.
+- Check **Combine and sort** to group items and sort them by value.
+- Mouse over an item or stack and click **Exclude** to remove it from the session.
 
 ## Item pricing
 
@@ -42,7 +43,7 @@ Gold Timer uses the highest available value for each item. Right-click the stopw
 
 ## Auction House scanning
 
-- If **Auctionator** is detected, Gold Timer uses Auctionator prices and disables its own scanner.
+- If **Auctionator** is detected, Gold Timer uses Auctionator prices and disables its own scan feature.
 - Otherwise, visit your faction's Auction House and click **Scan**. You can scan once every 15 minutes per account.
 - Characters on the same faction and ruleset share scan prices.
 - Gold Timer's scanner only considers items with at least five buyout listings. It then uses the second-lowest price.

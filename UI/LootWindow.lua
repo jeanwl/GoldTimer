@@ -209,6 +209,12 @@ local function savePosition(window)
     }
 end
 
+function LootWindow:UpdateStrata()
+    if not frame or not frame:IsVisible() then return end
+    -- Keep the entire window above the timer's LOW / HIGH strata.
+    frame:SetFrameStrata(Addon.Pricing:IsAuctionHouseOpen() and "DIALOG" or "MEDIUM")
+end
+
 local function buildWindow()
     -- Show four loot cards by default and allow resizing down to two.
     local width, defaultHeight, minHeight, maxHeight = 220, 262, 166, 800
@@ -315,7 +321,10 @@ local function buildWindow()
     lowerShadow:SetPoint("BOTTOMLEFT", 30, 0)
     lowerShadow:SetPoint("BOTTOMRIGHT", -30, 0)
 
-    frame:SetScript("OnShow", function() LootWindow:Refresh() end)
+    frame:SetScript("OnShow", function()
+        LootWindow:UpdateStrata()
+        LootWindow:Refresh()
+    end)
     frame:HookScript("OnHide", function(self)
         stopWindowMotion()
         self.lootScrollPercentage = scrollBox:GetScrollPercentage()
