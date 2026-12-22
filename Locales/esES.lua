@@ -6,18 +6,11 @@ local L = Addon.L
 
 -- Stopwatch (keep these labels short)
 L.PER_HOUR = "Por hora:"
-L.TOTAL = "Total:"
 L.SCAN = "Escanear"
 
 -- Context menu
-L.TIMER = "Cronómetro:"
 L.START_ON_LOOT = "Iniciar al despojar"
 L.PRICING = "Valor del botín:"
-L.AUCTION = "Casa de subastas"
-L.DISENCHANT = "Desencantar"
-L.LAYOUT = locale == "esMX" and "Disposición:" or "Diseño:"
-L.VERTICAL = "Vertical"
-L.HORIZONTAL = "Horizontal"
 
 -- Session Loot
 L.SESSION_LOOT = "Botín de la sesión"

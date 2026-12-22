@@ -5,18 +5,11 @@ local L = Addon.L
 
 -- Stopwatch (keep these labels short)
 L.PER_HOUR = "Por hora:"
-L.TOTAL = "Total:"
 L.SCAN = "Escanear"
 
 -- Context menu
-L.TIMER = "Cronômetro:"
 L.START_ON_LOOT = "Iniciar ao saquear"
 L.PRICING = "Valor do saque:"
-L.AUCTION = "Casa de leilões"
-L.DISENCHANT = "Desencantar"
-L.LAYOUT = "Orientação:"
-L.VERTICAL = "Vertical"
-L.HORIZONTAL = "Horizontal"
 
 -- Session Loot
 L.SESSION_LOOT = "Saque da sessão"

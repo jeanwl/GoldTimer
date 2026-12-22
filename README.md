@@ -51,11 +51,11 @@ Gold Timer uses the highest available value for each item. Right-click the stopw
 
 ## Display
 
-- Right-click the stopwatch to switch between **Vertical** and **Horizontal** layouts.
+- Right-click the stopwatch and choose **Direction** to extend the gold panel **Up**, **Down**, **Left**, or **Right**.
 - Shift-click the minimap button to hide it. Type **/gt minimap** to restore it.
 
 ## Supported languages
 
-Gold Timer automatically uses your WoW text language. It supports English, French, German, Spanish, Brazilian Portuguese, Korean, Russian, Simplified Chinese, and Traditional Chinese.
+Gold Timer automatically uses your WoW text language. It supports English, French, German, Spanish, Portuguese, Korean, Russian, Simplified Chinese, and Traditional Chinese.
 
 Suggestions to improve translations are welcome!

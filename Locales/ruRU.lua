@@ -5,18 +5,11 @@ local L = Addon.L
 
 -- Stopwatch (keep these labels short)
 L.PER_HOUR = "В час:"
-L.TOTAL = "Итого:"
 L.SCAN = "Сканировать"
 
 -- Context menu
-L.TIMER = "Таймер:"
 L.START_ON_LOOT = "Запускать при сборе добычи"
 L.PRICING = "Стоимость добычи:"
-L.AUCTION = "Аукционный дом"
-L.DISENCHANT = "Распылить"
-L.LAYOUT = "Ориентация:"
-L.VERTICAL = "Вертикально"
-L.HORIZONTAL = "Горизонтально"
 
 -- Session Loot
 L.SESSION_LOOT = "Добыча за сеанс"

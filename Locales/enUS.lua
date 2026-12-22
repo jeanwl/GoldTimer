@@ -6,18 +6,11 @@ Addon.L = L
 
 -- Stopwatch (keep these labels short)
 L.PER_HOUR = "Per hour:"
-L.TOTAL = "Total:"
 L.SCAN = "Scan"
 
 -- Context menu
-L.TIMER = "Timer:"
 L.START_ON_LOOT = "Start on loot"
 L.PRICING = "Loot Value:"
-L.AUCTION = "Auction House"
-L.DISENCHANT = "Disenchant"
-L.LAYOUT = "Layout:"
-L.VERTICAL = "Vertical"
-L.HORIZONTAL = "Horizontal"
 
 -- Session Loot
 L.SESSION_LOOT = "Session Loot"

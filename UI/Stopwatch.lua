@@ -9,13 +9,13 @@ local MIN_HORIZONTAL_RATE_WIDTH = 118
 local RATE_VALUE_SPACE = 62 -- 42 for the amount and coin, 6 for the gap, 7 on each side.
 local MIN_HORIZONTAL_TOTAL_WIDTH = 114
 local TOTAL_VALUE_SPACE = 84 -- 64 for two amounts and coins, plus the same gap and padding.
-local HORIZONTAL_LEFT_PADDING = 4
-local HORIZONTAL_RIGHT_PADDING = 6
+local HORIZONTAL_INNER_PADDING = 4
+local HORIZONTAL_OUTER_PADDING = 6
 local HORIZONTAL_GAP = 4
 local SCAN_PADDING = 3
 local DAY = 24 * 60 * 60
 
-local panel, horizontalBackdrop, scanButton
+local panel, horizontalBackdrop, scanButton, headerDrag
 local rateRow, rateMoney, totalRow, totalMoney
 local pausedTimer
 local lastTimer, lastRead
@@ -161,14 +161,38 @@ local function showLootHint(owner)
     showTooltipBelow(owner)
 end
 
+local function getPosition()
+    local layout = GoldTimerDB.layout
+    -- Preserve the original horizontal and vertical settings.
+    if layout == "horizontal" or layout == "right" then return "right" end
+    if layout == "above" or layout == "left" then return layout end
+    return "below"
+end
+
+local originalHeaderPoint
+local function updateHeader()
+    local header = StopwatchTabFrame
+    if panel:IsVisible() and getPosition() == "above" then
+        originalHeaderPoint = originalHeaderPoint or { header:GetPoint() }
+        header:ClearAllPoints()
+        header:SetPoint("BOTTOM", scanButton:IsShown() and scanButton or totalRow, "TOP", 0, -1)
+        headerDrag:Show()
+    elseif originalHeaderPoint then
+        headerDrag:Hide()
+        header:ClearAllPoints()
+        header:SetPoint(unpack(originalHeaderPoint))
+        originalHeaderPoint = nil
+    end
+end
+
 local function updateHorizontalWidth()
     local width = rateRow:GetWidth() + HORIZONTAL_GAP + totalRow:GetWidth()
     if scanButton:IsShown() then
         width = width + scanButton:GetWidth() + 2 * SCAN_PADDING
     else
-        width = width + HORIZONTAL_RIGHT_PADDING
+        width = width + HORIZONTAL_OUTER_PADDING
     end
-    panel:SetWidth(HORIZONTAL_LEFT_PADDING + width)
+    panel:SetWidth(HORIZONTAL_INNER_PADDING + width)
 end
 
 function Stopwatch:RefreshPricing()
@@ -178,6 +202,7 @@ function Stopwatch:RefreshPricing()
     if scanButton:IsShown() ~= showScan then
         scanButton:SetShown(showScan)
         if horizontalBackdrop:IsShown() then updateHorizontalWidth() end
+        updateHeader()
     end
     scanButton:SetEnabled(status == "ready")
 
@@ -241,13 +266,53 @@ local function addMoneyRow(labelText, frameType)
     return money, row
 end
 
-local function getLayout()
-    return GoldTimerDB.layout == "horizontal" and "horizontal" or "vertical"
+local function layoutHorizontal(watch, left)
+    local rateWidth = math.max(MIN_HORIZONTAL_RATE_WIDTH, math.ceil(rateRow.label:GetStringWidth()) + RATE_VALUE_SPACE)
+    local totalWidth = math.max(MIN_HORIZONTAL_TOTAL_WIDTH, math.ceil(totalRow.label:GetStringWidth()) + TOTAL_VALUE_SPACE)
+    local near = left and "RIGHT" or "LEFT"
+    local far = left and "LEFT" or "RIGHT"
+    local direction = left and -1 or 1
+
+    panel:SetHeight(StopwatchFrameBackgroundLeft:GetHeight() - 2)
+    panel:SetPoint("BOTTOM" .. near, watch, "BOTTOM" .. far, 0, 1)
+
+    -- Tuck the adjoining edge under the stopwatch.
+    horizontalBackdrop:ClearAllPoints()
+    horizontalBackdrop:SetPoint("TOPLEFT", panel, "TOPLEFT", left and 0 or -7, 1)
+    horizontalBackdrop:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", left and 7 or 0, 0.5)
+
+    rateRow:SetWidth(rateWidth)
+    rateRow:SetPoint(near, panel, near, direction * HORIZONTAL_INNER_PADDING, 0)
+    totalRow:SetWidth(totalWidth)
+    totalRow:SetPoint(near, rateRow, far, direction * HORIZONTAL_GAP, 0)
+    scanButton:SetSize(88, 21)
+    scanButton:SetPoint(near, totalRow, far, direction * SCAN_PADDING, 1)
+    updateHorizontalWidth()
+end
+
+local function layoutVertical(watch, above)
+    local near = above and "BOTTOM" or "TOP"
+    local far = above and "TOP" or "BOTTOM"
+    local scanOffset = above and -1 or 1
+
+    -- Anchor to the visible timer so the raised rows fill the old title space.
+    local offset = above and StopwatchFrameBackgroundLeft:GetHeight() - 1 or 1
+    panel:SetHeight(2 * MONEY_ROW_HEIGHT)
+    panel:SetPoint(near .. "LEFT", watch, "BOTTOMLEFT", 1, offset)
+    panel:SetPoint(near .. "RIGHT", watch, "BOTTOMRIGHT", 1, offset)
+
+    rateRow:SetPoint(near .. "LEFT", panel)
+    rateRow:SetPoint(near .. "RIGHT", panel)
+    totalRow:SetPoint(far .. "LEFT", panel)
+    totalRow:SetPoint(far .. "RIGHT", panel)
+    scanButton:SetHeight(21)
+    scanButton:SetPoint(near .. "LEFT", panel, far .. "LEFT", -1, scanOffset)
+    scanButton:SetPoint(near .. "RIGHT", panel, far .. "RIGHT", 0, scanOffset)
 end
 
 local function applyLayout()
-    local watch = StopwatchFrame
-    local horizontal = getLayout() == "horizontal"
+    local position = getPosition()
+    local horizontal = position == "left" or position == "right"
     horizontalBackdrop:SetShown(horizontal)
     panel:ClearAllPoints()
     rateRow:ClearAllPoints()
@@ -255,48 +320,30 @@ local function applyLayout()
     scanButton:ClearAllPoints()
 
     if horizontal then
-        local rateWidth = math.max(MIN_HORIZONTAL_RATE_WIDTH, math.ceil(rateRow.label:GetStringWidth()) + RATE_VALUE_SPACE)
-        local totalWidth = math.max(MIN_HORIZONTAL_TOTAL_WIDTH, math.ceil(totalRow.label:GetStringWidth()) + TOTAL_VALUE_SPACE)
-        panel:SetHeight(StopwatchFrameBackgroundLeft:GetHeight() - 2)
-        panel:SetPoint("BOTTOMLEFT", watch, "BOTTOMRIGHT", 0, 1)
-        rateRow:SetWidth(rateWidth)
-        rateRow:SetPoint("LEFT", panel, "LEFT", HORIZONTAL_LEFT_PADDING, 0)
-        totalRow:SetWidth(totalWidth)
-        totalRow:SetPoint("LEFT", rateRow, "RIGHT", HORIZONTAL_GAP, 0)
-        scanButton:SetSize(88, 21)
-        scanButton:SetPoint("LEFT", totalRow, "RIGHT", SCAN_PADDING, 1)
-        updateHorizontalWidth()
+        layoutHorizontal(StopwatchFrame, position == "left")
     else
-        panel:SetHeight(2 * MONEY_ROW_HEIGHT)
-        panel:SetPoint("TOPLEFT", watch, "BOTTOMLEFT", 1, 1)
-        panel:SetPoint("TOPRIGHT", watch, "BOTTOMRIGHT", 1, 1)
-        rateRow:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
-        rateRow:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
-        totalRow:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -MONEY_ROW_HEIGHT)
-        totalRow:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, -MONEY_ROW_HEIGHT)
-        scanButton:SetHeight(21)
-        scanButton:SetPoint("TOPLEFT", panel, "BOTTOMLEFT", -1, 1)
-        scanButton:SetPoint("TOPRIGHT", panel, "BOTTOMRIGHT", 0, 1)
+        layoutVertical(StopwatchFrame, position == "above")
     end
+    updateHeader()
 end
 
-local function setLayout(layout)
-    GoldTimerDB.layout = layout
+local function setPosition(position)
+    GoldTimerDB.layout = position
     applyLayout()
 end
 
-local function isLayoutSelected(layout)
-    return getLayout() == layout
+local function isPositionSelected(position)
+    return getPosition() == position
 end
 
 function Addon:AddPriceOptions(root)
     root:CreateTitle(L.PRICING)
-    root:CreateCheckbox(L.AUCTION, function()
+    root:CreateCheckbox(BUTTON_LAG_AUCTIONHOUSE, function()
         return not GoldTimerDB.vendorOnly
     end, function()
         Addon.Pricing:ToggleAuctionPrices()
     end)
-    local disenchant = root:CreateCheckbox(L.DISENCHANT, function()
+    local disenchant = root:CreateCheckbox(ROLL_DISENCHANT, function()
         return not GoldTimerDB.vendorOnly and GoldTimerDB.disenchant == true
     end, function()
         Addon.Pricing:ToggleDisenchant()
@@ -308,7 +355,6 @@ local function openLayoutMenu(owner, button)
     if button ~= "RightButton" or not panel:IsVisible() or not owner:IsMouseOver() then return end
     hideOwnedTooltip(owner)
     MenuUtil.CreateContextMenu(panel, function(_, root)
-        root:CreateTitle(L.TIMER)
         root:CreateCheckbox(L.START_ON_LOOT, function()
             return GoldTimerDB.startOnLoot == true
         end, function()
@@ -317,9 +363,11 @@ local function openLayoutMenu(owner, button)
         root:CreateDivider()
         Addon:AddPriceOptions(root)
         root:CreateDivider()
-        root:CreateTitle(L.LAYOUT)
-        root:CreateRadio(L.VERTICAL, isLayoutSelected, setLayout, "vertical")
-        root:CreateRadio(L.HORIZONTAL, isLayoutSelected, setLayout, "horizontal")
+        local position = root:CreateButton(HUD_EDIT_MODE_SETTING_BAGS_DIRECTION)
+        position:CreateRadio(HUD_EDIT_MODE_SETTING_BAGS_DIRECTION_UP, isPositionSelected, setPosition, "above")
+        position:CreateRadio(HUD_EDIT_MODE_SETTING_BAGS_DIRECTION_DOWN, isPositionSelected, setPosition, "below")
+        position:CreateRadio(HUD_EDIT_MODE_SETTING_BAGS_DIRECTION_LEFT, isPositionSelected, setPosition, "left")
+        position:CreateRadio(HUD_EDIT_MODE_SETTING_BAGS_DIRECTION_RIGHT, isPositionSelected, setPosition, "right")
     end)
 end
 
@@ -355,11 +403,8 @@ local function enableLootButton(button)
 end
 
 local function createHorizontalBackdrop(watch)
-    -- Tuck the left edge under the stopwatch.
     horizontalBackdrop = CreateFrame("Frame", nil, panel, "BackdropTemplate")
     horizontalBackdrop:SetFrameLevel(math.max(0, watch:GetFrameLevel() - 1))
-    horizontalBackdrop:SetPoint("TOPLEFT", panel, "TOPLEFT", -7, 1)
-    horizontalBackdrop:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 0.5)
     horizontalBackdrop:SetBackdrop({
         bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -407,22 +452,37 @@ function Stopwatch:Init()
     panel:EnableMouse(true)
 
     rateMoney, rateRow = addMoneyRow(L.PER_HOUR, "Frame")
-    rateRow:EnableMouse(true)
-    rateRow:RegisterForDrag("LeftButton")
-    local draggingRateRow
-    rateRow:SetScript("OnDragStart", function()
-        draggingRateRow = true
-        StopwatchFrame_OnDragStart(watch)
-    end)
-    local function stopRateDrag()
-        if draggingRateRow then
-            draggingRateRow = false
-            watch:StopMovingOrSizing()
-        end
-    end
-    rateRow:SetScript("OnDragStop", stopRateDrag)
 
-    totalMoney, totalRow = addMoneyRow(L.TOTAL, "Button")
+    -- The raised title sits outside the stopwatch's native drag area.
+    headerDrag = CreateFrame("Frame", nil, panel)
+    headerDrag:SetPoint("TOPLEFT", StopwatchTabFrame)
+    headerDrag:SetPoint("BOTTOMRIGHT", StopwatchTabFrame, "BOTTOMRIGHT", 1 - StopwatchCloseButton:GetWidth(), 0)
+    headerDrag:Hide()
+
+    local dragOwner
+    local function startDrag(region, button)
+        if button ~= "LeftButton" then return end
+        dragOwner = region
+        StopwatchFrame_OnDragStart(watch)
+    end
+    local function stopDrag(region)
+        if region ~= dragOwner then return end
+        dragOwner = nil
+        watch:StopMovingOrSizing()
+    end
+    local function releaseDrag(region, button)
+        if button == "LeftButton" then stopDrag(region) end
+    end
+
+    -- Start on press so the cursor can't leave either thin region before drag detection.
+    for _, region in ipairs({ rateRow, headerDrag }) do
+        region:EnableMouse(true)
+        region:SetScript("OnMouseDown", startDrag)
+        region:SetScript("OnMouseUp", releaseDrag)
+        region:SetScript("OnHide", stopDrag)
+    end
+
+    totalMoney, totalRow = addMoneyRow(FROM_TOTAL, "Button")
     enableLootButton(totalRow)
 
     createHorizontalBackdrop(watch)
@@ -430,12 +490,15 @@ function Stopwatch:Init()
     applyLayout()
 
     for _, region in ipairs({ watch, StopwatchPlayPauseButton, StopwatchResetButton, StopwatchCloseButton,
-        panel, rateRow, totalRow, scanButton }) do
+        panel, rateRow, totalRow, scanButton, headerDrag }) do
         region:HookScript("OnMouseUp", openLayoutMenu)
     end
 
     local function updateHover(frame)
-        if not rateRow:IsMouseOver() then
+        local overHeaderArea = originalHeaderPoint and (totalRow:IsMouseOver()
+            or StopwatchTabFrame:IsMouseOver() or StopwatchCloseButton:IsMouseOver()
+            or (scanButton:IsShown() and scanButton:IsMouseOver()))
+        if not dragOwner and not overHeaderArea and not rateRow:IsMouseOver() then
             StopwatchFrame_OnUpdate(frame)
         elseif not frame.prevMouseIsOver then
             UIFrameFadeIn(StopwatchTabFrame, CHAT_FRAME_FADE_TIME)
@@ -443,11 +506,11 @@ function Stopwatch:Init()
         end
     end
     -- Blizzard restores its hover script after a click or drag on the stopwatch.
-    local function enableRateHover(frame)
+    local function enablePanelHover(frame)
         if panel:IsVisible() then frame:SetScript("OnUpdate", updateHover) end
     end
-    watch:HookScript("OnMouseUp", enableRateHover)
-    watch:HookScript("OnDragStop", enableRateHover)
+    watch:HookScript("OnMouseUp", enablePanelHover)
+    watch:HookScript("OnDragStop", enablePanelHover)
 
     local previousWatchStrata, previousWatchTitle, previousWatchUpdate
     panel:SetScript("OnShow", function()
@@ -455,13 +518,14 @@ function Stopwatch:Init()
         previousWatchTitle = StopwatchTitle:GetText()
         previousWatchUpdate = watch:GetScript("OnUpdate") or StopwatchFrame_OnUpdate
         StopwatchTitle:SetText("Gold Timer")
-        enableRateHover(watch)
+        updateHeader()
+        enablePanelHover(watch)
         self:UpdateStrata()
         self:RefreshPricing()
         self:Refresh()
     end)
     panel:SetScript("OnHide", function()
-        stopRateDrag()
+        updateHeader()
         watch:SetFrameStrata(previousWatchStrata)
         StopwatchTitle:SetText(previousWatchTitle)
         watch:SetScript("OnUpdate", previousWatchUpdate)

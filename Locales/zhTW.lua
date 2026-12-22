@@ -5,18 +5,11 @@ local L = Addon.L
 
 -- Stopwatch (keep these labels short)
 L.PER_HOUR = "每小時："
-L.TOTAL = "總額："
 L.SCAN = "掃描"
 
 -- Context menu
-L.TIMER = "碼錶："
 L.START_ON_LOOT = "拾取時開始計時"
 L.PRICING = "戰利品價值："
-L.AUCTION = "拍賣場"
-L.DISENCHANT = "分解"
-L.LAYOUT = "版面設定："
-L.VERTICAL = "垂直"
-L.HORIZONTAL = "水平"
 
 -- Session Loot
 L.SESSION_LOOT = "本次戰利品"

@@ -245,23 +245,30 @@ local function buildWindow()
     frame:SetResizable(true)
     frame:SetResizeBounds(width, minHeight, width, maxHeight)
     frame:EnableMouse(true)
-    frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", frame.StartMoving)
-    frame:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        savePosition(self)
-    end)
     frame:SetTitle(L.SESSION_LOOT)
     frame.ClosePanelButton:SetScript("OnClick", function() frame:Hide() end)
 
-    local isResizing = false
+    local motion
     local function stopWindowMotion()
+        if not motion then return end
         frame:StopMovingOrSizing()
-        if isResizing then
+        if motion == "resize" then
             GoldTimerDB.lootWindowHeight = frame:GetHeight()
-            isResizing = false
+        else
+            savePosition(frame)
         end
+        motion = nil
     end
+    local function releaseWindow(_, button)
+        if button == "LeftButton" then stopWindowMotion() end
+    end
+    frame:HookScript("OnMouseDown", function(_, button)
+        if button == "LeftButton" then
+            motion = "move"
+            frame:StartMoving()
+        end
+    end)
+    frame:HookScript("OnMouseUp", releaseWindow)
 
     local resize = CreateFrame("Button", nil, frame)
     resize:SetSize(32, 12)
@@ -272,13 +279,11 @@ local function buildWindow()
     grip:SetAtlas("lootroll-resizehandle")
     resize:SetScript("OnMouseDown", function(_, button)
         if button == "LeftButton" then
-            isResizing = true
+            motion = "resize"
             frame:StartSizing("BOTTOM", true)
         end
     end)
-    resize:SetScript("OnMouseUp", function(_, button)
-        if button == "LeftButton" and isResizing then stopWindowMotion() end
-    end)
+    resize:SetScript("OnMouseUp", releaseWindow)
 
     local footer = CreateFrame("Frame", nil, frame, "InsetFrameTemplate3")
     footer:SetPoint("BOTTOMLEFT", 10, footerBottom)
