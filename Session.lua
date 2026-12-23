@@ -6,53 +6,49 @@ Addon.Session = Session
 local history = {}
 local totalCopper = 0
 local elapsedSeconds = 0
-local readTimer, startedAt
+local startedAt
 
 function Session:IsRunning()
-    return readTimer ~= nil
+    return startedAt ~= nil
 end
 
 function Session:GetElapsed()
-    if readTimer then
-        return elapsedSeconds + math.max(0, readTimer() - startedAt)
+    if startedAt then
+        return elapsedSeconds + (GetTime() - startedAt)
     end
     return elapsedSeconds
 end
 
 function Session:GetSnapshot()
-    local elapsed = self:GetElapsed()
-    local playing = self:IsRunning()
-    if not playing and elapsed == 0 and #history == 0 then return end
-
-    return { elapsed = elapsed, playing = playing, loot = history }
+    return { elapsed = self:GetElapsed(), loot = history }
 end
 
 function Session:Restore(snapshot)
     history = snapshot.loot
     elapsedSeconds = snapshot.elapsed
-    readTimer = nil
+    startedAt = nil
     totalCopper = 0
     for _, entry in ipairs(history) do
         totalCopper = totalCopper + entry.valueCopper
     end
 end
 
-function Session:Start(nativeTimer)
+function Session:Start()
     if self:IsRunning() then return end
-    readTimer = nativeTimer
-    startedAt = nativeTimer()
+    -- The stopwatch can switch direction or replace its countdown while playing.
+    startedAt = GetTime()
     Addon:OnSessionChanged()
 end
 
 function Session:Pause()
     if not self:IsRunning() then return end
     elapsedSeconds = self:GetElapsed()
-    readTimer = nil
+    startedAt = nil
     Addon:OnSessionChanged()
 end
 
 function Session:Reset()
-    readTimer = nil
+    startedAt = nil
     elapsedSeconds = 0
     totalCopper = 0
     history = {}

@@ -1,24 +1,29 @@
 # Gold Timer
 
-Gold Timer adds **estimated gold per hour** and **total loot value** to the built-in stopwatch in **WoW Forever**.
+Gold Timer extends the native stopwatch in **WoW Forever** with a maximized view that shows your **estimated gold per hour** and **total loot value**.
 
-It includes an Auction House scanner and works without other addons.
+It includes an Auction House scanner and does not require any third-party addons.
 
 [Install from CurseForge](https://www.curseforge.com/wow/addons/gold-timer/)
 
-## Open Gold Timer
+## Using the stopwatch
 
-- Click Gold Timer's minimap button.
-- Select Gold Timer from the Addon Compartment (near the minimap).
-- Type **/gt**.
+- Use **/timer**, **/stopwatch** or **/sw** to open the stopwatch in its native minimized state.
+- Use **/goldtimer**, **/gt**, Gold Timer's minimap button, or the Addon Compartment to open the stopwatch in its maximized view.
+- Use the arrow button next to the stopwatch close button to toggle between the minimized and maximized views.
 
 ## Track a session
 
-- Press **Play** to start tracking your loot.
-- To start or resume automatically when you loot, right-click the stopwatch and check **Start on loot**. It's off by default.
-- Press **Reset** to clear the session.
-- Your session is saved across reloads and logouts.
-- Closing Gold Timer pauses the timer and does not clear the session.
+Your loot is being tracked whenever the stopwatch is running, even in its minimized view.
+
+- **Play** starts or resumes the timer and loot tracking.
+- **Pause** stops the timer and tracking.
+- **Close** pauses the timer and tracking.
+- **Reset** clears the timer and session.
+
+Right-click the stopwatch in either view to change settings. Enable **Start on loot** to start or resume the stopwatch automatically when you loot.
+
+After a reload or login, the timer and session are restored in a paused state.
 
 ## Review your loot
 
@@ -44,7 +49,7 @@ Gold Timer uses the highest available value for each item. Right-click the stopw
 ## Auction House scanning
 
 - If **Auctionator** is detected, Gold Timer uses Auctionator prices and disables its own scan feature.
-- Otherwise, visit your faction's Auction House and click **Scan**. You can scan once every 15 minutes per account.
+- Otherwise, visit your faction's Auction House, maximize the stopwatch and click **Scan**. You can scan once every 15 minutes per account.
 - Characters on the same faction and ruleset share scan prices.
 - Gold Timer's scanner only considers items with at least five buyout listings. It then uses the second-lowest price.
 - Until auction prices are available, Gold Timer uses vendor prices. Scanning automatically updates your current session.

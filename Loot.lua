@@ -230,9 +230,10 @@ function Loot:Simulate()
         if Addon.Session:GetLootHistory() ~= history then return end
         local elapsed = 15 * 60 + 32
         Addon.Stopwatch:RestoreSession({
-            elapsed = elapsed, stopwatchElapsed = elapsed, playing = true, loot = history,
+            elapsed = elapsed, stopwatchElapsed = elapsed, loot = history,
         })
         Addon.Stopwatch:Open()
+        Stopwatch_Play()
         local onEvent = events:GetScript("OnEvent")
         onEvent(events, "CHAT_MSG_MONEY", format(YOU_LOOT_MONEY, C_CurrencyInfo.GetCoinText(12500)))
         for _, sample in ipairs(samples) do

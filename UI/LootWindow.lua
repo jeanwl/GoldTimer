@@ -221,16 +221,15 @@ local function buildWindow()
     local footerHeight, footerBottom = 30, 6
     local listBottom = footerBottom + footerHeight + 2
     local height = math.max(minHeight, math.min(maxHeight, GoldTimerDB.lootWindowHeight or defaultHeight))
-    -- Follow Gold Timer's visibility but stay anchored to the screen.
-    local panel = Addon.Stopwatch:GetGoldPanel()
-    frame = CreateFrame("Frame", nil, panel, "ScrollingFlatPanelTemplate")
+    -- Follow the stopwatch even when the gold panel is collapsed.
+    frame = CreateFrame("Frame", nil, StopwatchFrame, "ScrollingFlatPanelTemplate")
     frame:Hide()
     frame:SetSize(width, height)
     local position = GoldTimerDB.lootWindowPosition
     if position then
         frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", position.x, position.y)
     else
-        local panelLeft, panelBottom, panelWidth = panel:GetRect()
+        local panelLeft, panelBottom, panelWidth = Addon.Stopwatch:GetGoldPanel():GetRect()
         if panelLeft then
             local x = panelLeft - UIParent:GetLeft() + (panelWidth - width) / 2
             local y = panelBottom - UIParent:GetTop() - 30

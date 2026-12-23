@@ -36,7 +36,8 @@ loader:RegisterEvent("ADDON_LOADED")
 loader:SetScript("OnEvent", function(self, event, loadedName)
     if event == "PLAYER_LOGOUT" then
         GoldTimerDB.session = Addon.Stopwatch:SaveSession()
-        GoldTimerDB.stopwatchOpen = Addon.Stopwatch:IsShown()
+        GoldTimerDB.stopwatchOpen = StopwatchFrame:IsShown()
+        GoldTimerDB.expanded = Addon.Stopwatch:GetGoldPanel():IsShown()
         GoldTimerDB.lootWindowOpen = Addon.LootWindow:IsShown()
         return
     end
@@ -70,10 +71,17 @@ loader:SetScript("OnEvent", function(self, event, loadedName)
     --@end-debug@
 
     if GoldTimerDB.session then
-        Addon.Stopwatch:RestoreSession(GoldTimerDB.session, not GoldTimerDB.stopwatchOpen)
+        Addon.Stopwatch:RestoreSession(GoldTimerDB.session)
         GoldTimerDB.session = nil
         Addon.Loot:LoadUncachedItems()
     end
-    if GoldTimerDB.stopwatchOpen then Addon.Stopwatch:Open() end
+    if GoldTimerDB.stopwatchOpen then
+        -- Older saves only recorded an open window when gold was visible.
+        if GoldTimerDB.expanded == false then
+            StopwatchFrame:Show()
+        else
+            Addon.Stopwatch:Open()
+        end
+    end
     if GoldTimerDB.lootWindowOpen then Addon.LootWindow:Open() end
 end)

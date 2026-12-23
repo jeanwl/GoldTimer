@@ -17,43 +17,15 @@ local DAY = 24 * 60 * 60
 
 local panel, horizontalBackdrop, scanButton, headerDrag
 local rateRow, rateMoney, totalRow, totalMoney
-local pausedTimer
-local lastTimer, lastRead
 local displayTicker
+local resetPending
 
-local function readTimer()
-    -- Blizzard replaces the count-up time before the countdown hook runs.
-    if StopwatchTicker.reverse then
-        if Addon.Session:IsRunning() then return lastTimer + (GetTime() - lastRead) end
-        return lastTimer
-    end
-    lastTimer, lastRead = StopwatchTicker.timer, GetTime()
-    return lastTimer
-end
-
-local function restorePausedTimer()
-    Stopwatch_Pause()
-    StopwatchTicker.timer = pausedTimer
-    pausedTimer = nil
-    StopwatchTicker.reverse = false
-    StopwatchTicker_Update()
-end
-
-local function syncPlaying()
-    if not panel:IsShown() then return end
-    if Stopwatch_IsPlaying() and not StopwatchTicker.reverse then
-        Addon.Session:Start(readTimer)
-    else
-        Addon.Session:Pause()
-        readTimer()
-    end
-end
-
-local function closeGoldTimer()
-    pausedTimer = readTimer()
-    panel:Hide()
-    Addon.Session:Pause()
-    if not StopwatchTicker.reverse then Stopwatch_Clear() end
+-- Forever also calls Clear inside FinishCountdown. Give its post-hook a chance
+-- to cancel the reset before committing it, even if Play follows immediately.
+local function applyPendingReset()
+    if not resetPending then return end
+    resetPending = false
+    Addon.Session:Reset()
 end
 
 local function updateGold()
@@ -276,10 +248,10 @@ local function layoutHorizontal(watch, left)
     panel:SetHeight(StopwatchFrameBackgroundLeft:GetHeight() - 2)
     panel:SetPoint("BOTTOM" .. near, watch, "BOTTOM" .. far, 0, 1)
 
-    -- Tuck the adjoining edge under the stopwatch.
+    -- The two ends of the stopwatch need different overlaps to meet the shadow.
     horizontalBackdrop:ClearAllPoints()
     horizontalBackdrop:SetPoint("TOPLEFT", panel, "TOPLEFT", left and 0 or -7, 1)
-    horizontalBackdrop:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", left and 7 or 0, 0.5)
+    horizontalBackdrop:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", left and 9 or 0, 0.5)
 
     rateRow:SetWidth(rateWidth)
     rateRow:SetPoint(near, panel, near, direction * HORIZONTAL_INNER_PADDING, 0)
@@ -352,9 +324,9 @@ function Addon:AddPriceOptions(root)
 end
 
 local function openLayoutMenu(owner, button)
-    if button ~= "RightButton" or not panel:IsVisible() or not owner:IsMouseOver() then return end
+    if button ~= "RightButton" or not owner:IsMouseOver() then return end
     hideOwnedTooltip(owner)
-    MenuUtil.CreateContextMenu(panel, function(_, root)
+    MenuUtil.CreateContextMenu(StopwatchFrame, function(_, root)
         root:CreateCheckbox(L.START_ON_LOOT, function()
             return GoldTimerDB.startOnLoot == true
         end, function()
@@ -449,14 +421,25 @@ function Stopwatch:Init()
     local watch = StopwatchFrame
     panel = CreateFrame("Frame", nil, watch)
     panel:Hide()
-    panel:EnableMouse(true)
+
+    local toggle = CreateFrame("Frame", nil, StopwatchTabFrame, "MaximizeMinimizeButtonFrameTemplate")
+    local buttonSize = StopwatchCloseButton:GetWidth()
+    toggle:SetSize(buttonSize, buttonSize)
+    toggle:SetPoint("RIGHT", StopwatchCloseButton, "LEFT")
+    toggle:Minimize()
+    toggle:SetOnMaximizedCallback(function() panel:Show() end)
+    toggle:SetOnMinimizedCallback(function() panel:Hide() end)
+
+    -- Leave room for the extra button without replacing the native title.
+    local point, relativeTo, relativePoint, x, y = StopwatchTitle:GetPoint()
+    StopwatchTitle:SetPoint(point, relativeTo, relativePoint, x - buttonSize / 2, y)
 
     rateMoney, rateRow = addMoneyRow(L.PER_HOUR, "Frame")
 
     -- The raised title sits outside the stopwatch's native drag area.
     headerDrag = CreateFrame("Frame", nil, panel)
     headerDrag:SetPoint("TOPLEFT", StopwatchTabFrame)
-    headerDrag:SetPoint("BOTTOMRIGHT", StopwatchTabFrame, "BOTTOMRIGHT", 1 - StopwatchCloseButton:GetWidth(), 0)
+    headerDrag:SetPoint("BOTTOMRIGHT", StopwatchTabFrame, "BOTTOMRIGHT", 1 - 2 * buttonSize, 0)
     headerDrag:Hide()
 
     local dragOwner
@@ -474,8 +457,8 @@ function Stopwatch:Init()
         if button == "LeftButton" then stopDrag(region) end
     end
 
-    -- Start on press so the cursor can't leave either thin region before drag detection.
-    for _, region in ipairs({ rateRow, headerDrag }) do
+    -- The panel receives clicks in the padding and gaps between controls.
+    for _, region in ipairs({ panel, rateRow, headerDrag }) do
         region:EnableMouse(true)
         region:SetScript("OnMouseDown", startDrag)
         region:SetScript("OnMouseUp", releaseDrag)
@@ -490,15 +473,14 @@ function Stopwatch:Init()
     applyLayout()
 
     for _, region in ipairs({ watch, StopwatchPlayPauseButton, StopwatchResetButton, StopwatchCloseButton,
-        panel, rateRow, totalRow, scanButton, headerDrag }) do
+        toggle.MaximizeButton, toggle.MinimizeButton, panel, rateRow, totalRow, scanButton, headerDrag }) do
         region:HookScript("OnMouseUp", openLayoutMenu)
     end
 
     local function updateHover(frame)
-        local overHeaderArea = originalHeaderPoint and (totalRow:IsMouseOver()
-            or StopwatchTabFrame:IsMouseOver() or StopwatchCloseButton:IsMouseOver()
-            or (scanButton:IsShown() and scanButton:IsMouseOver()))
-        if not dragOwner and not overHeaderArea and not rateRow:IsMouseOver() then
+        local overPanel = panel:IsMouseOver() or (scanButton:IsShown() and scanButton:IsMouseOver())
+        local overHeader = originalHeaderPoint and (StopwatchTabFrame:IsMouseOver() or StopwatchCloseButton:IsMouseOver())
+        if not dragOwner and not overPanel and not overHeader then
             StopwatchFrame_OnUpdate(frame)
         elseif not frame.prevMouseIsOver then
             UIFrameFadeIn(StopwatchTabFrame, CHAT_FRAME_FADE_TIME)
@@ -512,39 +494,42 @@ function Stopwatch:Init()
     watch:HookScript("OnMouseUp", enablePanelHover)
     watch:HookScript("OnDragStop", enablePanelHover)
 
-    local previousWatchStrata, previousWatchTitle, previousWatchUpdate
+    local previousWatchStrata, previousWatchUpdate
     panel:SetScript("OnShow", function()
         previousWatchStrata = watch:GetFrameStrata()
-        previousWatchTitle = StopwatchTitle:GetText()
         previousWatchUpdate = watch:GetScript("OnUpdate") or StopwatchFrame_OnUpdate
-        StopwatchTitle:SetText("Gold Timer")
+        toggle:Maximize(false, true) -- Sync the button without firing its callback.
         updateHeader()
         enablePanelHover(watch)
         self:UpdateStrata()
         self:RefreshPricing()
         self:Refresh()
     end)
-    panel:SetScript("OnHide", function()
+    panel:HookScript("OnHide", function()
         updateHeader()
         watch:SetFrameStrata(previousWatchStrata)
-        StopwatchTitle:SetText(previousWatchTitle)
+        toggle:Minimize(false, true)
         watch:SetScript("OnUpdate", previousWatchUpdate)
         stopUpdates()
+        -- Native opens start collapsed. Gold Timer explicitly expands.
+        if not watch:IsShown() then panel:Hide() end
     end)
-    watch:HookScript("OnHide", function(self)
-        if self:IsShown() or not panel:IsShown() then return end
-        closeGoldTimer()
+    watch:HookScript("OnHide", function(frame)
+        if not frame:IsShown() then Stopwatch_Pause() end
     end)
 
-    hooksecurefunc("Stopwatch_Play", syncPlaying)
-    hooksecurefunc("Stopwatch_Pause", syncPlaying)
-    hooksecurefunc("Stopwatch_Clear", function()
-        if not panel:IsShown() then return end
-        lastTimer = 0
-        Addon.Session:Reset()
+    hooksecurefunc("Stopwatch_Play", function()
+        applyPendingReset()
+        Addon.Session:Start()
     end)
-    hooksecurefunc("Stopwatch_StartCountdown", function()
-        if panel:IsShown() and StopwatchTicker.reverse then closeGoldTimer() end
+    hooksecurefunc("Stopwatch_Pause", function() Addon.Session:Pause() end)
+    hooksecurefunc("Stopwatch_Clear", function()
+        Addon.Session:Pause()
+        resetPending = true
+        C_Timer.After(0, applyPendingReset)
+    end)
+    hooksecurefunc("Stopwatch_FinishCountdown", function()
+        resetPending = false
     end)
 end
 
@@ -553,7 +538,7 @@ function Stopwatch:IsShown()
 end
 
 function Stopwatch:CanStartOnLoot()
-    return GoldTimerDB.startOnLoot and self:IsShown() and not StopwatchTicker.reverse
+    return GoldTimerDB.startOnLoot and StopwatchFrame:IsShown()
 end
 
 function Stopwatch:GetGoldPanel()
@@ -561,25 +546,24 @@ function Stopwatch:GetGoldPanel()
 end
 
 function Stopwatch:SaveSession()
+    applyPendingReset()
     local snapshot = Addon.Session:GetSnapshot()
-    if snapshot then snapshot.stopwatchElapsed = pausedTimer or readTimer() end
+    snapshot.stopwatchElapsed = StopwatchTicker.timer
+    snapshot.reverse = StopwatchTicker.reverse
     return snapshot
 end
 
-function Stopwatch:RestoreSession(snapshot, closed)
+function Stopwatch:RestoreSession(snapshot)
+    Stopwatch_Pause()
     Addon.Session:Restore(snapshot)
-    pausedTimer = snapshot.stopwatchElapsed
-    if closed or StopwatchTicker.reverse then return end
-    restorePausedTimer()
-    if snapshot.playing then Stopwatch_Play() end
+    StopwatchTicker.timer = snapshot.stopwatchElapsed or snapshot.elapsed
+    StopwatchTicker.reverse = snapshot.reverse or false
+    StopwatchTicker_Update()
 end
 
 function Stopwatch:Open()
-    if StopwatchTicker.reverse then return end
-    if pausedTimer then restorePausedTimer() end
-    StopwatchFrame:Show()
     panel:Show()
-    syncPlaying()
+    StopwatchFrame:Show()
 end
 
 function Stopwatch:Close()
