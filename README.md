@@ -1,16 +1,16 @@
 # Gold Timer
 
-Gold Timer extends the native stopwatch in **WoW Forever** with a maximized view that shows your **estimated gold per hour** and **total loot value**.
+Gold Timer extends the native stopwatch in **WoW Forever** with a maximized view that shows your **gold per hour** and **total loot value**.
 
-It includes an Auction House scanner and does not require any third-party addons.
+It uses prices from **Auctionator** to estimate your loot value. If Auctionator is not installed, Gold Timer falls back to its built-in Auction House scanner. No third-party addons are required.
 
 [Install from CurseForge](https://www.curseforge.com/wow/addons/gold-timer/)
 
 ## Using the stopwatch
 
-- Use **/timer**, **/stopwatch** or **/sw** to open the stopwatch in its native minimized state.
-- Use **/goldtimer**, **/gt**, Gold Timer's minimap button, or the Addon Compartment to open the stopwatch in its maximized view.
-- Use the arrow button next to the stopwatch close button to toggle between the minimized and maximized views.
+Open the stopwatch using Gold Timer's minimap button, the Addon Compartment, or the native commands **/timer**, **/stopwatch** or **/sw**.
+
+Use the arrow button next to the close button to switch between the minimized and maximized views.
 
 ## Track a session
 
@@ -21,9 +21,9 @@ Your loot is being tracked whenever the stopwatch is running, even in its minimi
 - **Close** pauses the timer and tracking.
 - **Reset** clears the timer and session.
 
-Right-click the stopwatch in either view to change settings. Enable **Start on loot** to start or resume the stopwatch automatically when you loot.
+Enable **Start on loot** in the right-click menu to start or resume the stopwatch automatically when you loot.
 
-After a reload or login, the timer and session are restored in a paused state.
+Gold Timer restores your session with the stopwatch paused when you reload the UI or log back in.
 
 ## Review your loot
 
@@ -33,26 +33,28 @@ After a reload or login, the timer and session are restored in a paused state.
 
 ## Item pricing
 
-Gold Timer uses the highest available value for each item. Right-click the stopwatch to change the options under **Loot Value**. Changes apply immediately to the current session.
+Gold Timer compares the vendor, Auction House, and disenchant values of each item and uses the highest one.
 
-- Gold Timer always considers the **vendor price**. Uncheck **Auction House** to use vendor prices only.
-- **Auction House** is on by default. It estimates the item's sale value after the 5% auction cut.
-- **Disenchant** estimates the auction value of the materials after the same 5% cut. It's off by default and requires **Auction House**.
+Auction House and disenchant values account for the 5% auction cut.
+
+Choose which values to consider under **Loot Value** in the right-click menu.
 
 ## Disenchanting
 
-- Gold Timer only checks the disenchant value of **Bind on Pickup** items if you are an enchanter.
-- A Disenchant icon beside a price in **Session Loot** means the materials have the highest estimated value.
-- Gold Timer ignores materials obtained from disenchanting to avoid double counting.
+- Gold Timer only considers the disenchant value of **Bind on Pickup** items if you're an enchanter.
+- If the disenchant value for an item is the highest value, a disenchant icon will show in **Session Loot**.
+- Materials obtained from disenchanting are not added to **Session Loot**.
 - Disenchant values are averages. Actual results may vary.
 
 ## Auction House scanning
 
-- If **Auctionator** is detected, Gold Timer uses Auctionator prices and disables its own scan feature.
-- Otherwise, visit your faction's Auction House, maximize the stopwatch and click **Scan**. You can scan once every 15 minutes per account.
+If **Auctionator** is installed, Gold Timer uses its prices and disables the built-in scanner.
+
+To use the built-in scanner, visit your faction's Auction House, right-click the stopwatch and select **Scan Auction House**.
+
+- The scanner only considers items with at least five buyout listings.
+- It uses the second-lowest buyout price.
 - Characters on the same faction and ruleset share scan prices.
-- Gold Timer's scanner only considers items with at least five buyout listings. It then uses the second-lowest price.
-- Until auction prices are available, Gold Timer uses vendor prices. Scanning automatically updates your current session.
 
 ## Display
 

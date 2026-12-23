@@ -35,8 +35,8 @@ function MinimapButton:Init()
 
     local icon = button:CreateTexture(nil, "ARTWORK")
     icon:SetTexture(POCKET_WATCH_ICON)
-    icon:SetSize(20, 20)
-    icon:SetPoint("TOPLEFT", 7, -5)
+    icon:SetSize(22, 22)
+    icon:SetPoint("TOPLEFT", 5, -4)
     icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
 
     local iconMask = button:CreateMaskTexture()
@@ -56,7 +56,7 @@ function MinimapButton:Init()
             print(L.MINIMAP_HIDDEN)
         else
             PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-            Addon:ToggleWindows()
+            Addon.Stopwatch:Open()
         end
     end)
     button:SetScript("OnEnter", function(self)
@@ -84,7 +84,7 @@ function MinimapButton:Init()
         AddonCompartmentFrame:RegisterAddon({
             text = "Gold Timer",
             icon = POCKET_WATCH_ICON,
-            func = function() Addon:ToggleWindows() end,
+            func = function() Addon.Stopwatch:Open() end,
         })
     end
 end

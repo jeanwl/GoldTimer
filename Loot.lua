@@ -60,21 +60,6 @@ local function compileFormats(...)
     return formats
 end
 
-local function loadItemValue(entry)
-    Item:CreateFromItemLink(entry.link):ContinueOnItemLoad(function()
-        local valueCopper, quality, disenchant = Addon.Pricing:GetLootValue(entry.itemID, entry.link, entry.quantity)
-        if valueCopper then Addon.Session:ResolveLootValue(entry, valueCopper, quality, disenchant) end
-    end)
-end
-
-function Loot:LoadUncachedItems()
-    for _, entry in ipairs(Addon.Session:GetLootHistory()) do
-        if entry.link and (not entry.quality or not C_Item.IsItemDataCachedByID(entry.link)) then
-            loadItemValue(entry)
-        end
-    end
-end
-
 -- Some locales use identical messages for looted items and vendor purchases.
 local function isMerchantItem(itemID, multiple)
     if multiple then
@@ -104,10 +89,7 @@ local function trackItem(message, itemFormats, startTimer)
     end
 
     if startTimer then Stopwatch_Play() end
-    local session, pricing = Addon.Session, Addon.Pricing
-    local valueCopper, quality, disenchant = pricing:GetLootValue(itemID, link, quantity)
-    local entry = session:AddLoot(itemID, link, quantity, valueCopper or 0, quality, disenchant)
-    if entry and not valueCopper then loadItemValue(entry) end
+    Addon.Session:AddLoot(itemID, link, quantity)
 end
 
 local coinValues = { gold = 10000, silver = 100, copper = 1 }

@@ -209,20 +209,23 @@ local function savePosition(window)
     }
 end
 
-function LootWindow:UpdateStrata()
-    if not frame or not frame:IsVisible() then return end
-    -- Keep the entire window above the timer's LOW / HIGH strata.
-    frame:SetFrameStrata(Addon.Pricing:IsAuctionHouseOpen() and "DIALOG" or "MEDIUM")
-end
-
 local function buildWindow()
     -- Show four loot cards by default and allow resizing down to two.
     local width, defaultHeight, minHeight, maxHeight = 220, 262, 166, 800
     local footerHeight, footerBottom = 30, 6
     local listBottom = footerBottom + footerHeight + 2
     local height = math.max(minHeight, math.min(maxHeight, GoldTimerDB.lootWindowHeight or defaultHeight))
-    -- Follow the stopwatch even when the gold panel is collapsed.
-    frame = CreateFrame("Frame", nil, StopwatchFrame, "ScrollingFlatPanelTemplate")
+    -- Keep the whole panel below bags while following stopwatch visibility.
+    local visibility = CreateFrame("Frame", nil, UIParent)
+    visibility:SetFrameStrata("LOW")
+    local function syncVisibility()
+        visibility:SetShown(StopwatchFrame:IsShown())
+    end
+    StopwatchFrame:HookScript("OnShow", syncVisibility)
+    StopwatchFrame:HookScript("OnHide", syncVisibility)
+    syncVisibility()
+
+    frame = CreateFrame("Frame", nil, visibility, "ScrollingFlatPanelTemplate")
     frame:Hide()
     frame:SetSize(width, height)
     local position = GoldTimerDB.lootWindowPosition
@@ -326,7 +329,6 @@ local function buildWindow()
     lowerShadow:SetPoint("BOTTOMRIGHT", -30, 0)
 
     frame:SetScript("OnShow", function()
-        LootWindow:UpdateStrata()
         LootWindow:Refresh()
     end)
     frame:HookScript("OnHide", function(self)
@@ -344,7 +346,6 @@ function LootWindow:Open()
     if not frame then buildWindow() end
     frame:Show()
     if not GoldTimerDB.lootWindowPosition then savePosition(frame) end
-    frame:Raise()
 end
 
 function LootWindow:Toggle()

@@ -5,11 +5,11 @@ local L = Addon.L
 
 -- Stopwatch (keep these labels short)
 L.PER_HOUR = "В час:"
-L.SCAN = "Сканировать"
 
 -- Context menu
+L.SCAN_AUCTION_HOUSE = "Сканировать аукцион"
 L.START_ON_LOOT = "Запускать при сборе добычи"
-L.PRICING = "Стоимость добычи:"
+L.PRICING = "Стоимость добычи"
 
 -- Session Loot
 L.SESSION_LOOT = "Добыча за сеанс"

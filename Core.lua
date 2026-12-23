@@ -1,13 +1,5 @@
 local addonName, Addon = ...
 
-function Addon:ToggleWindows()
-    if self.Stopwatch:IsShown() then
-        self.Stopwatch:Close()
-    else
-        self.Stopwatch:Open()
-    end
-end
-
 function Addon:FormatCompactMoney(copper)
     if copper >= 10000 then copper = copper - copper % 100 end
     return C_CurrencyInfo.GetCoinTextureString(copper, 12)
@@ -20,15 +12,6 @@ end
 
 function Addon:OnPricesUpdated()
     self.Stopwatch:RefreshPricing()
-end
-
-function Addon:GetWindowStrata()
-    return self.Pricing:IsAuctionHouseOpen() and "HIGH" or "LOW"
-end
-
-function Addon:OnAuctionHouseVisibilityChanged()
-    self.Stopwatch:UpdateStrata()
-    self.LootWindow:UpdateStrata()
 end
 
 local loader = CreateFrame("Frame")
@@ -59,7 +42,7 @@ loader:SetScript("OnEvent", function(self, event, loadedName)
         if strtrim(message or ""):lower() == "minimap" then
             Addon.MinimapButton:Show()
         else
-            Addon:ToggleWindows()
+            Addon.Stopwatch:Open()
         end
     end
 
@@ -73,15 +56,7 @@ loader:SetScript("OnEvent", function(self, event, loadedName)
     if GoldTimerDB.session then
         Addon.Stopwatch:RestoreSession(GoldTimerDB.session)
         GoldTimerDB.session = nil
-        Addon.Loot:LoadUncachedItems()
     end
-    if GoldTimerDB.stopwatchOpen then
-        -- Older saves only recorded an open window when gold was visible.
-        if GoldTimerDB.expanded == false then
-            StopwatchFrame:Show()
-        else
-            Addon.Stopwatch:Open()
-        end
-    end
+    if GoldTimerDB.stopwatchOpen then Addon.Stopwatch:Open() end
     if GoldTimerDB.lootWindowOpen then Addon.LootWindow:Open() end
 end)

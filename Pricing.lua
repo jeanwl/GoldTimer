@@ -1,5 +1,6 @@
 local addonName, Addon = ...
 
+local L = Addon.L
 local Pricing = {}
 Addon.Pricing = Pricing
 
@@ -42,38 +43,40 @@ local function knowsEnchanting()
         or (second and select(7, GetProfessionInfo(second)) == enchanting)
 end
 
-function Pricing:GetLootValue(itemID, itemLink, quantity)
+-- Unit prices are shared by all stacks of the same item variant.
+function Pricing:GetItemPrices(itemID, itemLink)
     local name, _, quality, _, _, _, _, _, _, _, vendorCopper, classID, _, bindType = C_Item.GetItemInfo(itemLink)
     if not name then return end
 
+    local prices = { vendor = vendorCopper or 0, quality = quality }
     if classID == Enum.ItemClass.Questitem and bindType == Enum.ItemBind.OnAcquire then
-        return 0, quality
+        prices.vendor = 0
+    elseif bindType == Enum.ItemBind.None or bindType == Enum.ItemBind.OnEquip or bindType == Enum.ItemBind.OnUse then
+        prices.auction = getMarketPrice(itemID, itemLink)
     end
+    if classID == Enum.ItemClass.Armor or classID == Enum.ItemClass.Weapon then
+        prices.requiresEnchanting = bindType == Enum.ItemBind.OnAcquire
+        prices.disenchant = self:GetDisenchantPrice(itemLink, classID, quality, auctionator, scan.prices)
+    end
+    return prices
+end
 
-    local best = (vendorCopper or 0) * quantity
-    if GoldTimerDB.vendorOnly then return best, quality end
+function Pricing:GetLootValue(prices, quantity)
+    local best = prices.vendor * quantity
+    if GoldTimerDB.vendorOnly then return best end
 
-    if bindType == Enum.ItemBind.None or bindType == Enum.ItemBind.OnEquip or bindType == Enum.ItemBind.OnUse then
-        best = math.max(best, auctionPayout(getMarketPrice(itemID, itemLink), quantity))
+    best = math.max(best, auctionPayout(prices.auction, quantity))
+    if GoldTimerDB.disenchant and prices.disenchant and (not prices.requiresEnchanting or knowsEnchanting()) then
+        local payout = auctionPayout(prices.disenchant, quantity)
+        if payout > best then return payout, true end
     end
-    if GoldTimerDB.disenchant and (classID == Enum.ItemClass.Armor or classID == Enum.ItemClass.Weapon) then
-        -- Only enchanters can disenchant bind-on-pickup gear.
-        if bindType == Enum.ItemBind.OnAcquire and not knowsEnchanting() then return best, quality end
-        local price = self:GetDisenchantPrice(itemLink, classID, quality, auctionator, scan.prices)
-        local payout = auctionPayout(price, quantity)
-        if payout > best then return payout, quality, true end
-    end
-    return best, quality
+    return best
 end
 
 function Pricing:GetScanAge()
     if scan.lastScan and scan.lastScan > 0 then
         return math.max(0, GetServerTime() - scan.lastScan)
     end
-end
-
-function Pricing:IsAuctionHouseOpen()
-    return isAuctionHouseOpen
 end
 
 local function getCooldown()
@@ -86,7 +89,7 @@ local function canShowScanner()
 end
 
 function Pricing:GetScanStatus()
-    if not canShowScanner() then return "hidden" end
+    if not canShowScanner() then return "unavailable" end
     if request then
         if not scanResults then return "retrieving", request.received or 0 end
         local progress = scanResults.count > 0 and math.floor(scanResults.processed * 100 / scanResults.count) or 0
@@ -121,14 +124,14 @@ end
 
 function Pricing:ToggleAuctionPrices()
     GoldTimerDB.vendorOnly = not GoldTimerDB.vendorOnly
-    Addon.Session:RepriceLoot()
+    Addon.Session:RevalueLoot()
     Addon:OnPricesUpdated()
 end
 
 function Pricing:ToggleDisenchant()
     if GoldTimerDB.vendorOnly then return end
     GoldTimerDB.disenchant = not GoldTimerDB.disenchant
-    Addon.Session:RepriceLoot()
+    Addon.Session:RevalueLoot("disenchant")
     Addon:OnPricesUpdated()
 end
 
@@ -146,7 +149,7 @@ local function selectMarket(house, initialLogin)
     end
     if initialLogin or scan ~= selected then
         scan = selected
-        Addon.Session:RepriceLoot()
+        Addon.Session:RefreshPrices()
     end
 end
 
@@ -182,6 +185,7 @@ function Pricing:Scan()
         timeout = C_Timer.NewTimer(SCAN_TIMEOUT, finishScan),
     }
     Addon:OnPricesUpdated()
+    UIErrorsFrame:AddMessage(L.SCANNING .. " " .. L.SCAN_KEEP_OPEN, YELLOW_FONT_COLOR:GetRGB())
     AH.ReplicateItems()
 end
 
@@ -274,9 +278,10 @@ local function collectPrices(results)
     marketScans[request.market] = completedScan
     if marketKey == request.market then
         scan = completedScan
-        if not GoldTimerDB.vendorOnly then Addon.Session:RepriceLoot() end
+        Addon.Session:RefreshPrices()
     end
     finishScan()
+    UIErrorsFrame:AddMessage(L.SCAN_COMPLETE, GREEN_FONT_COLOR:GetRGB())
 end
 
 function Pricing:Init(shared)
@@ -284,8 +289,6 @@ function Pricing:Init(shared)
 
     local events = CreateFrame("Frame")
     events:RegisterEvent("PLAYER_LOGIN")
-    events:RegisterEvent("AUCTION_HOUSE_SHOW")
-    events:RegisterEvent("AUCTION_HOUSE_CLOSED")
     events:SetScript("OnEvent", function(frame, event)
         if event == "PLAYER_LOGIN" then
             frame:UnregisterEvent(event)
@@ -295,29 +298,26 @@ function Pricing:Init(shared)
                 auctionator = api
                 if api.RegisterForDBUpdate then
                     api.RegisterForDBUpdate(addonName, function()
-                        if GoldTimerDB.vendorOnly then return end
-                        Addon.Session:RepriceLoot()
+                        Addon.Session:RefreshPrices()
                         Addon:OnPricesUpdated()
                     end)
                 end
-                Addon.Session:RepriceLoot()
+                Addon.Session:RefreshPrices()
             else
+                frame:RegisterEvent("AUCTION_HOUSE_SHOW")
+                frame:RegisterEvent("AUCTION_HOUSE_CLOSED")
                 frame:RegisterEvent("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
                 frame:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")
                 selectMarket(UnitFactionGroup("player"), true)
             end
         elseif event == "AUCTION_HOUSE_SHOW" then
-            if not auctionator then
-                local house = UnitExists("npc") and UnitFactionGroup("npc")
-                isFactionHouse = house == "Alliance" or house == "Horde"
-                selectMarket(isFactionHouse and house or UnitFactionGroup("player"))
-            end
+            local house = UnitExists("npc") and UnitFactionGroup("npc")
+            isFactionHouse = house == "Alliance" or house == "Horde"
+            selectMarket(isFactionHouse and house or UnitFactionGroup("player"))
             isAuctionHouseOpen = true
             scheduleCooldownRefresh()
-            Addon:OnAuctionHouseVisibilityChanged()
         elseif event == "AUCTION_HOUSE_CLOSED" then
             isAuctionHouseOpen = false
-            Addon:OnAuctionHouseVisibilityChanged()
             if request then
                 if request.ticker then checkForListings() end
                 return finishScan()

@@ -5,11 +5,11 @@ local L = Addon.L
 
 -- Stopwatch (keep these labels short)
 L.PER_HOUR = "시간당:"
-L.SCAN = "검색"
 
 -- Context menu
+L.SCAN_AUCTION_HOUSE = "경매장 검색"
 L.START_ON_LOOT = "전리품 획득 시 시작"
-L.PRICING = "전리품 가치:"
+L.PRICING = "전리품 가치"
 
 -- Session Loot
 L.SESSION_LOOT = "이번 세션의 전리품"

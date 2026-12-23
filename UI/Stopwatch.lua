@@ -12,10 +12,9 @@ local TOTAL_VALUE_SPACE = 84 -- 64 for two amounts and coins, plus the same gap 
 local HORIZONTAL_INNER_PADDING = 4
 local HORIZONTAL_OUTER_PADDING = 6
 local HORIZONTAL_GAP = 4
-local SCAN_PADDING = 3
 local DAY = 24 * 60 * 60
 
-local panel, horizontalBackdrop, scanButton, headerDrag
+local panel, horizontalBackdrop, headerDrag
 local rateRow, rateMoney, totalRow, totalMoney
 local displayTicker
 local resetPending
@@ -73,14 +72,8 @@ local function hideOwnedTooltip(owner)
     if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
 end
 
-local function showScanTooltip(button)
-    local pricing = Addon.Pricing
-    local status, value = pricing:GetScanStatus()
-    local age = pricing:GetScanAge()
-    if status == "ready" and not age then return hideOwnedTooltip(button) end
-
-    GameTooltip:SetOwner(button, "ANCHOR_NONE")
-    GameTooltip:ClearLines()
+local function addScanLines(tooltip, status, value, age)
+    tooltip:ClearLines()
     if status == "retrieving" or status == "scanning" then
         local message = L.SCANNING
         if status == "scanning" then
@@ -88,29 +81,42 @@ local function showScanTooltip(button)
         elseif value > 0 then
             message = format(L.SCAN_AUCTIONS, BreakUpLargeNumbers(value))
         end
-        GameTooltip:AddLine(message, WHITE_FONT_COLOR:GetRGB())
-        GameTooltip:AddLine(L.SCAN_KEEP_OPEN, WHITE_FONT_COLOR:GetRGB())
-        return showTooltipBelow(button)
+        tooltip:AddLine(message, WHITE_FONT_COLOR:GetRGB())
+        tooltip:AddLine(L.SCAN_KEEP_OPEN, WHITE_FONT_COLOR:GetRGB())
+        return
     end
 
     if status == "cooldown" and age and age < 60 then
-        GameTooltip:AddLine(L.SCAN_COMPLETE, GREEN_FONT_COLOR:GetRGB())
-        return showTooltipBelow(button)
+        tooltip:AddLine(L.SCAN_COMPLETE, GREEN_FONT_COLOR:GetRGB())
+        return
     end
 
-    if status == "cooldown" then
+    if status == "unavailable" then
+        tooltip:AddLine(L.SCAN_VISIT_AH, WHITE_FONT_COLOR:GetRGB())
+    elseif status == "cooldown" then
         local minutes = math.ceil(value / 60)
         local message = format(L.NEXT_SCAN, D_MINUTES:format(minutes))
-        GameTooltip:AddLine(message, WHITE_FONT_COLOR:GetRGB())
+        tooltip:AddLine(message, WHITE_FONT_COLOR:GetRGB())
     elseif status == "busy" then
-        GameTooltip:AddLine(L.SCAN_TRY_AGAIN, WHITE_FONT_COLOR:GetRGB())
+        tooltip:AddLine(L.SCAN_TRY_AGAIN, WHITE_FONT_COLOR:GetRGB())
     end
 
     if age then
         local historyColor = status == "ready" and WHITE_FONT_COLOR or LIGHTGRAY_FONT_COLOR
-        GameTooltip:AddLine(format(L.LAST_SCANNED, formatScanAge(age)), historyColor:GetRGB())
+        tooltip:AddLine(format(L.LAST_SCANNED, formatScanAge(age)), historyColor:GetRGB())
     end
-    showTooltipBelow(button)
+end
+
+local hoveredScan
+local function showScanTooltip(button)
+    local tooltip = button:GetElementDescription():GetTooltipFrame()
+    local status, value = Addon.Pricing:GetScanStatus()
+    local age = Addon.Pricing:GetScanAge()
+    if status == "ready" and not age then
+        MenuUtil.HideTooltipEx(button, tooltip)
+        return
+    end
+    MenuUtil.ShowTooltipEx(button, tooltip, addScanLines, status, value, age)
 end
 
 local function showLootHint(owner)
@@ -147,7 +153,7 @@ local function updateHeader()
     if panel:IsVisible() and getPosition() == "above" then
         originalHeaderPoint = originalHeaderPoint or { header:GetPoint() }
         header:ClearAllPoints()
-        header:SetPoint("BOTTOM", scanButton:IsShown() and scanButton or totalRow, "TOP", 0, -1)
+        header:SetPoint("BOTTOM", totalRow, "TOP", 0, -1)
         headerDrag:Show()
     elseif originalHeaderPoint then
         headerDrag:Hide()
@@ -157,30 +163,10 @@ local function updateHeader()
     end
 end
 
-local function updateHorizontalWidth()
-    local width = rateRow:GetWidth() + HORIZONTAL_GAP + totalRow:GetWidth()
-    if scanButton:IsShown() then
-        width = width + scanButton:GetWidth() + 2 * SCAN_PADDING
-    else
-        width = width + HORIZONTAL_OUTER_PADDING
-    end
-    panel:SetWidth(HORIZONTAL_INNER_PADDING + width)
-end
-
 function Stopwatch:RefreshPricing()
-    if not panel or not panel:IsVisible() then return end
-    local status = Addon.Pricing:GetScanStatus()
-    local showScan = status ~= "hidden"
-    if scanButton:IsShown() ~= showScan then
-        scanButton:SetShown(showScan)
-        if horizontalBackdrop:IsShown() then updateHorizontalWidth() end
-        updateHeader()
-    end
-    scanButton:SetEnabled(status == "ready")
-
-    if scanButton:IsVisible() and GameTooltip:IsOwned(scanButton) then
-        showScanTooltip(scanButton)
-    elseif GameTooltip:IsOwned(totalRow) then
+    if hoveredScan then
+        showScanTooltip(hoveredScan)
+    elseif totalRow and GameTooltip:IsOwned(totalRow) then
         showLootHint(totalRow)
     end
 end
@@ -257,15 +243,12 @@ local function layoutHorizontal(watch, left)
     rateRow:SetPoint(near, panel, near, direction * HORIZONTAL_INNER_PADDING, 0)
     totalRow:SetWidth(totalWidth)
     totalRow:SetPoint(near, rateRow, far, direction * HORIZONTAL_GAP, 0)
-    scanButton:SetSize(88, 21)
-    scanButton:SetPoint(near, totalRow, far, direction * SCAN_PADDING, 1)
-    updateHorizontalWidth()
+    panel:SetWidth(HORIZONTAL_INNER_PADDING + rateWidth + HORIZONTAL_GAP + totalWidth + HORIZONTAL_OUTER_PADDING)
 end
 
 local function layoutVertical(watch, above)
     local near = above and "BOTTOM" or "TOP"
     local far = above and "TOP" or "BOTTOM"
-    local scanOffset = above and -1 or 1
 
     -- Anchor to the visible timer so the raised rows fill the old title space.
     local offset = above and StopwatchFrameBackgroundLeft:GetHeight() - 1 or 1
@@ -277,9 +260,6 @@ local function layoutVertical(watch, above)
     rateRow:SetPoint(near .. "RIGHT", panel)
     totalRow:SetPoint(far .. "LEFT", panel)
     totalRow:SetPoint(far .. "RIGHT", panel)
-    scanButton:SetHeight(21)
-    scanButton:SetPoint(near .. "LEFT", panel, far .. "LEFT", -1, scanOffset)
-    scanButton:SetPoint(near .. "RIGHT", panel, far .. "RIGHT", 0, scanOffset)
 end
 
 local function applyLayout()
@@ -289,7 +269,6 @@ local function applyLayout()
     panel:ClearAllPoints()
     rateRow:ClearAllPoints()
     totalRow:ClearAllPoints()
-    scanButton:ClearAllPoints()
 
     if horizontal then
         layoutHorizontal(StopwatchFrame, position == "left")
@@ -308,14 +287,14 @@ local function isPositionSelected(position)
     return getPosition() == position
 end
 
-function Addon:AddPriceOptions(root)
-    root:CreateTitle(L.PRICING)
-    root:CreateCheckbox(BUTTON_LAG_AUCTIONHOUSE, function()
+local function addPriceOptions(root)
+    local prices = root:CreateButton(L.PRICING)
+    prices:CreateCheckbox(BUTTON_LAG_AUCTIONHOUSE, function()
         return not GoldTimerDB.vendorOnly
     end, function()
         Addon.Pricing:ToggleAuctionPrices()
     end)
-    local disenchant = root:CreateCheckbox(ROLL_DISENCHANT, function()
+    local disenchant = prices:CreateCheckbox(ROLL_DISENCHANT, function()
         return not GoldTimerDB.vendorOnly and GoldTimerDB.disenchant == true
     end, function()
         Addon.Pricing:ToggleDisenchant()
@@ -327,14 +306,22 @@ local function openLayoutMenu(owner, button)
     if button ~= "RightButton" or not owner:IsMouseOver() then return end
     hideOwnedTooltip(owner)
     MenuUtil.CreateContextMenu(StopwatchFrame, function(_, root)
+        if not Addon.Pricing:HasAuctionator() then
+            local scan = root:CreateButton(L.SCAN_AUCTION_HOUSE, function() Addon.Pricing:Scan() end)
+            scan:SetEnabled(function() return Addon.Pricing:GetScanStatus() == "ready" end)
+            scan:SetOnEnter(function(button)
+                hoveredScan = button
+                showScanTooltip(button)
+            end)
+            scan:SetOnLeave(function() hoveredScan = nil end)
+            root:CreateDivider()
+        end
         root:CreateCheckbox(L.START_ON_LOOT, function()
             return GoldTimerDB.startOnLoot == true
         end, function()
             GoldTimerDB.startOnLoot = not GoldTimerDB.startOnLoot
         end)
-        root:CreateDivider()
-        Addon:AddPriceOptions(root)
-        root:CreateDivider()
+        addPriceOptions(root)
         local position = root:CreateButton(HUD_EDIT_MODE_SETTING_BAGS_DIRECTION)
         position:CreateRadio(HUD_EDIT_MODE_SETTING_BAGS_DIRECTION_UP, isPositionSelected, setPosition, "above")
         position:CreateRadio(HUD_EDIT_MODE_SETTING_BAGS_DIRECTION_DOWN, isPositionSelected, setPosition, "below")
@@ -394,29 +381,6 @@ local function createHorizontalBackdrop(watch)
     shadow:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0), CreateColor(0, 0, 0, 0.45))
 end
 
-local function createScanButton()
-    scanButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    scanButton:SetFrameLevel(panel:GetFrameLevel() + 2)
-    scanButton:Hide()
-    scanButton:SetText(L.SCAN)
-    scanButton:SetMotionScriptsWhileDisabled(true)
-    scanButton:SetScript("OnClick", function(button)
-        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-        Addon.Pricing:Scan()
-        -- A first scan starts without an existing tooltip to refresh.
-        if button:IsMouseOver() and not GameTooltip:IsOwned(button) then showScanTooltip(button) end
-    end)
-    scanButton:SetScript("OnEnter", showScanTooltip)
-    scanButton:SetScript("OnLeave", hideOwnedTooltip)
-    scanButton:HookScript("OnHide", hideOwnedTooltip)
-end
-
-function Stopwatch:UpdateStrata()
-    if panel:IsVisible() then
-        StopwatchFrame:SetFrameStrata(Addon:GetWindowStrata())
-    end
-end
-
 function Stopwatch:Init()
     local watch = StopwatchFrame
     panel = CreateFrame("Frame", nil, watch)
@@ -469,18 +433,16 @@ function Stopwatch:Init()
     enableLootButton(totalRow)
 
     createHorizontalBackdrop(watch)
-    createScanButton()
     applyLayout()
 
     for _, region in ipairs({ watch, StopwatchPlayPauseButton, StopwatchResetButton, StopwatchCloseButton,
-        toggle.MaximizeButton, toggle.MinimizeButton, panel, rateRow, totalRow, scanButton, headerDrag }) do
+        toggle.MaximizeButton, toggle.MinimizeButton, panel, rateRow, totalRow, headerDrag }) do
         region:HookScript("OnMouseUp", openLayoutMenu)
     end
 
     local function updateHover(frame)
-        local overPanel = panel:IsMouseOver() or (scanButton:IsShown() and scanButton:IsMouseOver())
         local overHeader = originalHeaderPoint and (StopwatchTabFrame:IsMouseOver() or StopwatchCloseButton:IsMouseOver())
-        if not dragOwner and not overPanel and not overHeader then
+        if not dragOwner and not panel:IsMouseOver() and not overHeader then
             StopwatchFrame_OnUpdate(frame)
         elseif not frame.prevMouseIsOver then
             UIFrameFadeIn(StopwatchTabFrame, CHAT_FRAME_FADE_TIME)
@@ -494,26 +456,23 @@ function Stopwatch:Init()
     watch:HookScript("OnMouseUp", enablePanelHover)
     watch:HookScript("OnDragStop", enablePanelHover)
 
-    local previousWatchStrata, previousWatchUpdate
+    local previousWatchUpdate
     panel:SetScript("OnShow", function()
-        previousWatchStrata = watch:GetFrameStrata()
         previousWatchUpdate = watch:GetScript("OnUpdate") or StopwatchFrame_OnUpdate
         toggle:Maximize(false, true) -- Sync the button without firing its callback.
         updateHeader()
         enablePanelHover(watch)
-        self:UpdateStrata()
-        self:RefreshPricing()
         self:Refresh()
     end)
     panel:HookScript("OnHide", function()
         updateHeader()
-        watch:SetFrameStrata(previousWatchStrata)
         toggle:Minimize(false, true)
         watch:SetScript("OnUpdate", previousWatchUpdate)
         stopUpdates()
-        -- Native opens start collapsed. Gold Timer explicitly expands.
-        if not watch:IsShown() then panel:Hide() end
     end)
+    -- Hiding the parent preserves the panel's shown state for every way of reopening.
+    if GoldTimerDB.expanded then panel:Show() end
+
     watch:HookScript("OnHide", function(frame)
         if not frame:IsShown() then Stopwatch_Pause() end
     end)
@@ -531,10 +490,6 @@ function Stopwatch:Init()
     hooksecurefunc("Stopwatch_FinishCountdown", function()
         resetPending = false
     end)
-end
-
-function Stopwatch:IsShown()
-    return StopwatchFrame:IsShown() and panel:IsShown()
 end
 
 function Stopwatch:CanStartOnLoot()
@@ -562,10 +517,5 @@ function Stopwatch:RestoreSession(snapshot)
 end
 
 function Stopwatch:Open()
-    panel:Show()
     StopwatchFrame:Show()
-end
-
-function Stopwatch:Close()
-    if self:IsShown() then StopwatchFrame:Hide() end
 end

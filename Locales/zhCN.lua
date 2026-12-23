@@ -5,11 +5,11 @@ local L = Addon.L
 
 -- Stopwatch (keep these labels short)
 L.PER_HOUR = "每小时："
-L.SCAN = "扫描"
 
 -- Context menu
+L.SCAN_AUCTION_HOUSE = "扫描拍卖行"
 L.START_ON_LOOT = "拾取时开始计时"
-L.PRICING = "战利品价值："
+L.PRICING = "战利品价值"
 
 -- Session Loot
 L.SESSION_LOOT = "本次战利品"

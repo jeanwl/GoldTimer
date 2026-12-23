@@ -4,9 +4,28 @@ local Session = {}
 Addon.Session = Session
 
 local history = {}
+local variants = {}
 local totalCopper = 0
 local elapsedSeconds = 0
 local startedAt
+
+local function getVariantKey(entry)
+    local link = entry.link
+    return link and (link:match("|H(item:[^|]+)|h") or link) or 0
+end
+
+-- Keep prices and item-load callbacks out of saved loot history.
+local function trackEntry(entry)
+    local key = getVariantKey(entry)
+    local variant = variants[key]
+    if not variant then
+        variant = { key = key }
+        variants[key] = variant
+    end
+    variant[#variant + 1] = entry
+    totalCopper = totalCopper + entry.valueCopper
+    return variant
+end
 
 function Session:IsRunning()
     return startedAt ~= nil
@@ -24,18 +43,18 @@ function Session:GetSnapshot()
 end
 
 function Session:Restore(snapshot)
-    history = snapshot.loot
     elapsedSeconds = snapshot.elapsed
     startedAt = nil
+    if history == snapshot.loot then return end
+
+    history = snapshot.loot
+    variants = {}
     totalCopper = 0
-    for _, entry in ipairs(history) do
-        totalCopper = totalCopper + entry.valueCopper
-    end
+    for _, entry in ipairs(history) do trackEntry(entry) end
 end
 
 function Session:Start()
     if self:IsRunning() then return end
-    -- The stopwatch can switch direction or replace its countdown while playing.
     startedAt = GetTime()
     Addon:OnSessionChanged()
 end
@@ -52,6 +71,7 @@ function Session:Reset()
     elapsedSeconds = 0
     totalCopper = 0
     history = {}
+    variants = {}
     Addon:OnSessionChanged()
 end
 
@@ -64,24 +84,61 @@ function Session:GetGoldPerHour()
     return elapsed > 0 and totalCopper * 3600 / elapsed or 0
 end
 
+local function valueEntry(entry, prices)
+    local value, disenchant = Addon.Pricing:GetLootValue(prices, entry.quantity)
+    if entry.valueCopper == value and entry.disenchant == disenchant and entry.quality == prices.quality then
+        return false
+    end
+    totalCopper = totalCopper + value - entry.valueCopper
+    entry.valueCopper = value
+    entry.disenchant = disenchant
+    entry.quality = prices.quality
+    return true
+end
+
+local function valueVariant(variant)
+    local changed = false
+    for _, entry in ipairs(variant) do
+        if valueEntry(entry, variant.prices) then changed = true end
+    end
+    return changed
+end
+
+local function refreshVariant(variant)
+    local item = variant[1]
+    if not item.link or variant.loading then return end
+    local prices = Addon.Pricing:GetItemPrices(item.itemID, item.link)
+    if prices then
+        variant.prices = prices
+        return
+    end
+
+    -- Keep the last good values while waiting, even across scans or setting changes.
+    variant.loading = true
+    Item:CreateFromItemLink(item.link):ContinueOnItemLoad(function()
+        if variants[variant.key] ~= variant then return end
+        variant.loading = nil
+        local loaded = Addon.Pricing:GetItemPrices(item.itemID, item.link)
+        if not loaded then return end
+        variant.prices = loaded
+        if valueVariant(variant) then Addon:OnSessionChanged() end
+    end)
+end
+
 local function addEntry(entry)
     entry.index = #history + 1
     history[entry.index] = entry
-    totalCopper = totalCopper + entry.valueCopper
+    local variant = trackEntry(entry)
+    if entry.link then
+        if not variant.prices then refreshVariant(variant) end
+        if variant.prices then valueEntry(entry, variant.prices) end
+    end
     Addon:OnSessionChanged()
-    return entry
 end
 
-function Session:AddLoot(itemID, link, quantity, valueCopper, quality, disenchant)
+function Session:AddLoot(itemID, link, quantity)
     if not self:IsRunning() then return end
-    return addEntry({
-        itemID = itemID,
-        link = link,
-        quality = quality,
-        disenchant = disenchant,
-        quantity = quantity,
-        valueCopper = valueCopper,
-    })
+    addEntry({ itemID = itemID, link = link, quantity = quantity, valueCopper = 0 })
 end
 
 function Session:AddMoney(copper)
@@ -90,65 +147,58 @@ function Session:AddMoney(copper)
     end
 end
 
-function Session:ResolveLootValue(entry, valueCopper, quality, disenchant)
-    -- Item data can arrive after a pause or after the session was cleared.
-    if history[entry.index] ~= entry then return end
-    totalCopper = totalCopper + valueCopper - entry.valueCopper
-    entry.valueCopper = valueCopper
-    entry.disenchant = disenchant
-    entry.quality = entry.quality or quality
-    Addon:OnSessionChanged()
-end
-
-function Session:RepriceLoot()
-    local pricing = Addon.Pricing
+function Session:RevalueLoot(source)
     local changed = false
-    for _, entry in ipairs(history) do
-        if entry.link then
-            local valueCopper, quality, disenchant = pricing:GetLootValue(entry.itemID, entry.link, entry.quantity)
-            if not entry.quality and quality then
-                entry.quality = quality
-                changed = true
-            end
-            if valueCopper and (valueCopper ~= entry.valueCopper or entry.disenchant ~= disenchant) then
-                entry.disenchant = disenchant
-                totalCopper = totalCopper + valueCopper - entry.valueCopper
-                entry.valueCopper = valueCopper
-                changed = true
-            end
+    for _, variant in pairs(variants) do
+        local prices = variant.prices
+        if prices and (not source or prices[source]) then
+            if valueVariant(variant) then changed = true end
         end
     end
     if changed then Addon:OnSessionChanged() end
+end
+
+function Session:RefreshPrices()
+    for _, variant in pairs(variants) do refreshVariant(variant) end
+    self:RevalueLoot()
 end
 
 function Session:GetLootHistory()
     return history
 end
 
-function Session:GetRecentLoot(count)
+function Session:GetRecentLoot()
     local recent = {}
-    local oldestIndex = count and math.max(1, #history - count + 1) or 1
-    for index = #history, oldestIndex, -1 do
+    for index = #history, 1, -1 do
         recent[#recent + 1] = history[index]
     end
     return recent
 end
 
-local function getVariantKey(entry)
-    local link = entry.link
-    return link and (link:match("|H(item:[^|]+)|h") or link) or 0
-end
-
 function Session:RemoveLoot(entry, combined)
     if not entry or history[entry.index] ~= entry then return end
 
-    local variantKey = combined and getVariantKey(entry)
-    local nextIndex, lastIndex = entry.index, #history
-    for index = entry.index, lastIndex do
+    local key = getVariantKey(entry)
+    local variant = variants[key]
+    if combined or #variant == 1 then
+        variants[key] = nil
+    else
+        for i, member in ipairs(variant) do
+            if member == entry then
+                table.remove(variant, i)
+                break
+            end
+        end
+    end
+    local removed = combined and variant or { entry }
+    local nextIndex, lastIndex = removed[1].index, #history
+    for _, member in ipairs(removed) do
+        totalCopper = totalCopper - member.valueCopper
+        history[member.index] = nil
+    end
+    for index = nextIndex, lastIndex do
         local current = history[index]
-        if current == entry or (variantKey and getVariantKey(current) == variantKey) then
-            totalCopper = totalCopper - current.valueCopper
-        else
+        if current then
             history[nextIndex] = current
             current.index = nextIndex
             nextIndex = nextIndex + 1
@@ -159,25 +209,23 @@ function Session:RemoveLoot(entry, combined)
 end
 
 function Session:GetCombinedLoot()
-    local combined, byVariant = {}, {}
-    for _, entry in ipairs(history) do
-        local key = getVariantKey(entry)
-        local row = byVariant[key]
-        if not row then
-            row = {
-                itemID = entry.itemID,
-                link = entry.link,
-                index = entry.index,
-                quantity = 0,
-                valueCopper = 0,
-            }
-            combined[#combined + 1] = row
-            byVariant[key] = row
+    local combined = {}
+    for _, variant in pairs(variants) do
+        local first = variant[1]
+        local row = {
+            itemID = first.itemID,
+            link = first.link,
+            index = first.index,
+            quantity = 0,
+            valueCopper = 0,
+        }
+        for _, entry in ipairs(variant) do
+            row.disenchant = row.disenchant or entry.disenchant
+            row.quality = row.quality or entry.quality
+            row.quantity = row.quantity + (entry.quantity or 0)
+            row.valueCopper = row.valueCopper + entry.valueCopper
         end
-        row.disenchant = row.disenchant or entry.disenchant
-        row.quality = row.quality or entry.quality
-        row.quantity = row.quantity + (entry.quantity or 0)
-        row.valueCopper = row.valueCopper + entry.valueCopper
+        combined[#combined + 1] = row
     end
     table.sort(combined, function(a, b)
         if a.valueCopper == b.valueCopper then return a.index < b.index end
