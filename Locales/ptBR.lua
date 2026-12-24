@@ -10,16 +10,13 @@ L.PER_HOUR = "Por hora:"
 L.SCAN_AUCTION_HOUSE = "Escanear Casa de Leilões"
 L.START_ON_LOOT = "Iniciar ao saquear"
 L.PRICING = "Valor do saque"
+L.MINIMAP_BUTTON = "Botão do minimapa"
 
 -- Session Loot
 L.SESSION_LOOT = "Saque da sessão"
 L.EXCLUDE = "Remover da sessão"
 L.COMBINE_AND_SORT = "Agrupar e classificar"
 L.SESSION_LOOT_HINT = "<Clique para ver o saque da sessão>"
-
--- Minimap
-L.MINIMAP_HIDE_HINT = "Shift + clique para ocultar este botão."
-L.MINIMAP_HIDDEN = "Botão do Gold Timer oculto. Digite /gt minimap para exibi-lo novamente."
 
 -- Auction House scanning
 L.SCANNING = "Escaneando..."

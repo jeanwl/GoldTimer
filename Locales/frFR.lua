@@ -10,16 +10,13 @@ L.PER_HOUR = "Par heure :"
 L.SCAN_AUCTION_HOUSE = "Scanner l’hôtel des ventes"
 L.START_ON_LOOT = "Démarrer à la collecte"
 L.PRICING = "Valeur du butin"
+L.MINIMAP_BUTTON = "Bouton de la minicarte"
 
 -- Session Loot
 L.SESSION_LOOT = "Butin de la session"
 L.EXCLUDE = "Exclure"
 L.COMBINE_AND_SORT = "Regrouper et trier"
 L.SESSION_LOOT_HINT = "<Cliquez pour afficher le butin de la session>"
-
--- Minimap
-L.MINIMAP_HIDE_HINT = "Maj-clic pour masquer ce bouton."
-L.MINIMAP_HIDDEN = "Le bouton de Gold Timer est masqué. Tapez /gt minimap pour le réafficher."
 
 -- Auction House scanning
 L.SCANNING = "Scan en cours..."

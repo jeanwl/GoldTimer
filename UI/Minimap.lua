@@ -1,10 +1,8 @@
-local _, Addon = ...
-local L = Addon.L
+local addonName, Addon = ...
 
 local MinimapButton = {}
 Addon.MinimapButton = MinimapButton
 
-local POCKET_WATCH_ICON = "Interface\\Icons\\INV_Misc_PocketWatch_01"
 local button
 
 local function placeButton()
@@ -26,6 +24,8 @@ local function hideTooltip(self)
 end
 
 function MinimapButton:Init()
+    local iconTexture = C_AddOns.GetAddOnMetadata(addonName, "IconTexture")
+
     button = CreateFrame("Button", "GoldTimerMinimapButton", Minimap)
     button:SetSize(31, 31)
     button:SetFrameLevel(Minimap:GetFrameLevel() + 5)
@@ -34,9 +34,9 @@ function MinimapButton:Init()
     button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
 
     local icon = button:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture(POCKET_WATCH_ICON)
-    icon:SetSize(22, 22)
-    icon:SetPoint("TOPLEFT", 5, -4)
+    icon:SetTexture(iconTexture)
+    icon:SetSize(24, 24)
+    icon:SetPoint("TOPLEFT", 4, -4)
     icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
 
     local iconMask = button:CreateMaskTexture()
@@ -49,21 +49,14 @@ function MinimapButton:Init()
     border:SetSize(53, 53)
     border:SetPoint("TOPLEFT")
 
-    button:SetScript("OnClick", function(self)
-        if IsShiftKeyDown() then
-            GoldTimerDB.minimapHidden = true
-            self:Hide()
-            print(L.MINIMAP_HIDDEN)
-        else
-            PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-            Addon.Stopwatch:Open()
-        end
+    button:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        Stopwatch_Toggle()
     end)
     button:SetScript("OnEnter", function(self)
         if self:GetScript("OnUpdate") then return end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText("Gold Timer")
-        GameTooltip:AddLine(L.MINIMAP_HIDE_HINT, 0.8, 0.8, 0.8)
+        GameTooltip:SetText(STOPWATCH_TITLE)
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", hideTooltip)
@@ -78,18 +71,19 @@ function MinimapButton:Init()
     end)
 
     placeButton()
+    Minimap:HookScript("OnSizeChanged", placeButton)
     button:SetShown(not GoldTimerDB.minimapHidden)
 
     if AddonCompartmentFrame then
         AddonCompartmentFrame:RegisterAddon({
-            text = "Gold Timer",
-            icon = POCKET_WATCH_ICON,
+            text = STOPWATCH_TITLE,
+            icon = iconTexture,
             func = function() Addon.Stopwatch:Open() end,
         })
     end
 end
 
-function MinimapButton:Show()
-    GoldTimerDB.minimapHidden = nil
-    button:Show()
+function MinimapButton:Toggle()
+    GoldTimerDB.minimapHidden = not GoldTimerDB.minimapHidden
+    button:SetShown(not GoldTimerDB.minimapHidden)
 end

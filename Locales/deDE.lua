@@ -10,16 +10,13 @@ L.PER_HOUR = "Pro Std.:"
 L.SCAN_AUCTION_HOUSE = "Auktionshaus scannen"
 L.START_ON_LOOT = "Beim Plündern starten"
 L.PRICING = "Beutewert"
+L.MINIMAP_BUTTON = "Minikartensymbol"
 
 -- Session Loot
 L.SESSION_LOOT = "Beute dieser Sitzung"
 L.EXCLUDE = "Aus der Sitzung entfernen"
 L.COMBINE_AND_SORT = "Gruppieren und sortieren"
 L.SESSION_LOOT_HINT = "<Klicken, um die Beute dieser Sitzung anzuzeigen>"
-
--- Minimap
-L.MINIMAP_HIDE_HINT = "Umschalt-Klick, um das Symbol auszublenden."
-L.MINIMAP_HIDDEN = "Das Symbol von Gold Timer wurde ausgeblendet. Mit /gt minimap könnt Ihr es wieder einblenden."
 
 -- Auction House scanning
 L.SCANNING = "Scan läuft..."

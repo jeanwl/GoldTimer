@@ -169,7 +169,7 @@ function Loot:Init()
         end
 
         local startTimer = not Addon.Session:IsRunning()
-        if startTimer and not Addon.Stopwatch:CanStartOnLoot() then return end
+        if startTimer and not GoldTimerDB.startOnLoot then return end
         if issecretvalue(message) then return end
         if event == "CHAT_MSG_LOOT" then
             trackItem(message, itemFormats, startTimer)

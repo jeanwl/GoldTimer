@@ -10,16 +10,13 @@ L.PER_HOUR = "В час:"
 L.SCAN_AUCTION_HOUSE = "Сканировать аукцион"
 L.START_ON_LOOT = "Запускать при сборе добычи"
 L.PRICING = "Стоимость добычи"
+L.MINIMAP_BUTTON = "Кнопка у миникарты"
 
 -- Session Loot
 L.SESSION_LOOT = "Добыча за сеанс"
 L.EXCLUDE = "Исключить из расчёта"
 L.COMBINE_AND_SORT = "Группировать и сортировать"
 L.SESSION_LOOT_HINT = "<Щёлкните, чтобы посмотреть добычу за сеанс>"
-
--- Minimap
-L.MINIMAP_HIDE_HINT = "Щёлкните, удерживая Shift, чтобы скрыть кнопку."
-L.MINIMAP_HIDDEN = "Кнопка Gold Timer скрыта. Введите /gt minimap, чтобы вернуть её."
 
 -- Auction House scanning
 L.SCANNING = "Сканирование..."

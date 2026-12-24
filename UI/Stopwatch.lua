@@ -322,6 +322,12 @@ local function openLayoutMenu(owner, button)
             GoldTimerDB.startOnLoot = not GoldTimerDB.startOnLoot
         end)
         addPriceOptions(root)
+        root:CreateDivider()
+        root:CreateCheckbox(L.MINIMAP_BUTTON, function()
+            return not GoldTimerDB.minimapHidden
+        end, function()
+            Addon.MinimapButton:Toggle()
+        end)
         local position = root:CreateButton(HUD_EDIT_MODE_SETTING_BAGS_DIRECTION)
         position:CreateRadio(HUD_EDIT_MODE_SETTING_BAGS_DIRECTION_UP, isPositionSelected, setPosition, "above")
         position:CreateRadio(HUD_EDIT_MODE_SETTING_BAGS_DIRECTION_DOWN, isPositionSelected, setPosition, "below")
@@ -473,10 +479,6 @@ function Stopwatch:Init()
     -- Hiding the parent preserves the panel's shown state for every way of reopening.
     if GoldTimerDB.expanded then panel:Show() end
 
-    watch:HookScript("OnHide", function(frame)
-        if not frame:IsShown() then Stopwatch_Pause() end
-    end)
-
     hooksecurefunc("Stopwatch_Play", function()
         applyPendingReset()
         Addon.Session:Start()
@@ -492,10 +494,6 @@ function Stopwatch:Init()
     end)
 end
 
-function Stopwatch:CanStartOnLoot()
-    return GoldTimerDB.startOnLoot and StopwatchFrame:IsShown()
-end
-
 function Stopwatch:GetGoldPanel()
     return panel
 end
@@ -503,6 +501,7 @@ end
 function Stopwatch:SaveSession()
     applyPendingReset()
     local snapshot = Addon.Session:GetSnapshot()
+    snapshot.running = Addon.Session:IsRunning()
     snapshot.stopwatchElapsed = StopwatchTicker.timer
     snapshot.reverse = StopwatchTicker.reverse
     return snapshot

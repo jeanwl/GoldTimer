@@ -10,16 +10,13 @@ L.PER_HOUR = "시간당:"
 L.SCAN_AUCTION_HOUSE = "경매장 검색"
 L.START_ON_LOOT = "전리품 획득 시 시작"
 L.PRICING = "전리품 가치"
+L.MINIMAP_BUTTON = "미니맵 버튼"
 
 -- Session Loot
 L.SESSION_LOOT = "이번 세션의 전리품"
 L.EXCLUDE = "세션에서 제외"
 L.COMBINE_AND_SORT = "동일 아이템 통합 및 정렬"
 L.SESSION_LOOT_HINT = "<클릭하여 이번 세션의 전리품 보기>"
-
--- Minimap
-L.MINIMAP_HIDE_HINT = "버튼을 숨기려면 Shift 클릭"
-L.MINIMAP_HIDDEN = "Gold Timer 버튼을 숨겼습니다. 다시 표시하려면 /gt minimap 명령어를 입력하세요."
 
 -- Auction House scanning
 L.SCANNING = "검색 중..."

@@ -10,16 +10,13 @@ L.PER_HOUR = "每小时："
 L.SCAN_AUCTION_HOUSE = "扫描拍卖行"
 L.START_ON_LOOT = "拾取时开始计时"
 L.PRICING = "战利品价值"
+L.MINIMAP_BUTTON = "小地图按钮"
 
 -- Session Loot
 L.SESSION_LOOT = "本次战利品"
 L.EXCLUDE = "排除"
 L.COMBINE_AND_SORT = "合并相同物品并排序"
 L.SESSION_LOOT_HINT = "<点击查看本次战利品>"
-
--- Minimap
-L.MINIMAP_HIDE_HINT = "按住Shift点击以隐藏此按钮。"
-L.MINIMAP_HIDDEN = "Gold Timer 按钮已隐藏。输入 /gt minimap 可重新显示。"
 
 -- Auction House scanning
 L.SCANNING = "正在扫描……"

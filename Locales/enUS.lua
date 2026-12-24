@@ -11,16 +11,13 @@ L.PER_HOUR = "Per hour:"
 L.SCAN_AUCTION_HOUSE = "Scan Auction House"
 L.START_ON_LOOT = "Start on loot"
 L.PRICING = "Loot Value"
+L.MINIMAP_BUTTON = "Minimap button"
 
 -- Session Loot
 L.SESSION_LOOT = "Session Loot"
 L.EXCLUDE = "Exclude"
 L.COMBINE_AND_SORT = "Combine and sort"
 L.SESSION_LOOT_HINT = "<Click for Session Loot>"
-
--- Minimap
-L.MINIMAP_HIDE_HINT = "Shift-click to hide this button."
-L.MINIMAP_HIDDEN = "Gold Timer button hidden. Type /gt minimap to restore it."
 
 -- Auction House scanning
 L.SCANNING = "Scanning..."
